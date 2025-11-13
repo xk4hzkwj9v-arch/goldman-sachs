@@ -27,7 +27,7 @@ import org.finos.legend.engine.language.hostedService.grammar.from.HostedService
 import org.finos.legend.engine.protocol.functionActivator.metamodel.DeploymentOwner;
 import org.finos.legend.engine.protocol.functionActivator.metamodel.Ownership;
 import org.finos.legend.engine.protocol.hostedService.metamodel.control.UserList;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
 
 import org.finos.legend.engine.protocol.hostedService.metamodel.HostedService;
 
@@ -38,6 +38,7 @@ import static org.finos.legend.engine.language.pure.grammar.to.HelperDomainGramm
 import static org.finos.legend.engine.language.pure.grammar.to.PureGrammarComposer.buildSectionComposer;
 import static org.finos.legend.engine.language.pure.grammar.to.PureGrammarComposerUtility.convertString;
 import static org.finos.legend.engine.language.pure.grammar.to.PureGrammarComposerUtility.getTabString;
+import static org.finos.legend.engine.language.functionActivator.grammar.postDeployment.to.PostDeploymentActionGrammarComposer.renderActions;
 
 public class HostedServiceGrammarComposer implements PureGrammarComposerExtension
 {
@@ -88,6 +89,7 @@ public class HostedServiceGrammarComposer implements PureGrammarComposerExtensio
                 "   function : " + app.function.path + ";\n" +
                 (app.documentation == null ? "" : "   documentation : '" + app.documentation + "';\n") +
                 "   autoActivateUpdates : " + app.autoActivateUpdates + ";\n" +
+                (app.actions.isEmpty() ? "" : renderActions(app.actions) + "\n") +
                 "}";
     }
 

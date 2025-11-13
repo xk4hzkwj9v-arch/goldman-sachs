@@ -51,7 +51,9 @@ public enum FunctionName
     ARRAY_CONSTRUCT("ARRAY_CONSTRUCT"),
     TO_JSON("TO_JSON"),
     CONVERT("CONVERT"),
-    STRUCT("STRUCT");
+    STRUCT("STRUCT"),
+    JSON_EXTRACT_PATH_TEXT("JSON_EXTRACT_PATH_TEXT"),
+    APPROX_COUNT_DISTINCT("APPROX_COUNT_DISTINCT");
 
     private static final Map<String, FunctionName> BY_NAME = Arrays
         .stream(FunctionName.values())

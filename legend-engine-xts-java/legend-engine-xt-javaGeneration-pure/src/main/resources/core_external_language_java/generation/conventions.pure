@@ -37,6 +37,7 @@ Class meta::external::language::java::transform::Conventions
    fieldNameStrategy           : Function<{String[1]->String[1]}>[1];
    getterNameStrategy          : Function<{String[1]->String[1]}>[1];
    setterNameStrategy          : Function<{String[1]->String[1]}>[1];
+   useGetterForPropertyAccess  : Boolean[1] = true;
 
    defaultClassPurpose         : Any[1];
 
@@ -175,9 +176,11 @@ function meta::external::language::java::transform::pureTypeToJavaType(conventio
       },
   |if($g.rawType == LambdaFunction,
       | $conventions->pureTypeToJavaType($g.rawType->toOne(), [], $mult),
-      {|
-          let multArgs = if($g.multiplicityArguments->isEmpty(), |ZeroOne->repeat($g.typeArguments->size()), |$g.multiplicityArguments);
-          assert($g.typeArguments->size() == $multArgs->size());
+      {|  let multArgs = if($g.multiplicityArguments->isEmpty(),
+                            |ZeroOne->repeat($g.typeArguments->size()),
+                            |$g.multiplicityArguments
+                         );
+          //assert($g.typeArguments->size() == $multArgs->size());
           let javaTypeArguments = zip($g.typeArguments, $multArgs)->map(p | $conventions->pureTypeToJavaType($p.first, $p.second));
           $conventions->pureTypeToJavaType($g.rawType->toOne(), $javaTypeArguments, $mult);
       }
@@ -255,7 +258,7 @@ function meta::external::language::java::transform::stringType(conventions:Conve
 
 function meta::external::language::java::transform::booleanType(conventions:Conventions[1], mult:Multiplicity[1]): meta::external::language::java::metamodel::Type[1]
 {
-   if($mult == PureOne, |javaBoolean(), | javaBooleanBoxed())->listIfMulti($mult)
+  $conventions->javaType(Boolean, $mult);
 }
 
 function meta::external::language::java::transform::integerType(conventions:Conventions[1], mult:Multiplicity[1]): meta::external::language::java::metamodel::Type[1]
@@ -362,9 +365,11 @@ function meta::external::language::java::transform::identifier(conventions: Conv
    $conventions.identifierFactory->eval($name);
 }
 
-function meta::external::language::java::transform::className(conventions: Conventions[1], pe:meta::pure::metamodel::type::Type[1]): meta::external::language::java::metamodel::Class[1]
+function meta::external::language::java::transform::className(conventions: Conventions[1], type:meta::pure::metamodel::type::Type[1]): meta::external::language::java::metamodel::Class[1]
 {
-    meta::external::language::java::transform::className($conventions, $pe->cast(@PackageableElement));
+  if($conventions->isProvidedType($type),
+       | $conventions->getProvidedType($type),
+       | $conventions->generateClassName($type, 'app', ''));
 }
 
 function meta::external::language::java::transform::className(conventions: Conventions[1], pe:PackageableElement[1]): meta::external::language::java::metamodel::Class[1]
@@ -375,14 +380,50 @@ function meta::external::language::java::transform::className(conventions: Conve
    );
 }
 
-function meta::external::language::java::transform::implClassName(conventions: Conventions[1], pe:meta::pure::metamodel::type::Type[1]): meta::external::language::java::metamodel::Class[1]
+function meta::external::language::java::transform::typeName(conventions: Conventions[1], type:meta::pure::metamodel::type::Type[1]): meta::external::language::java::metamodel::Type[1]
 {
-   $conventions->generateClassName($pe->cast(@PackageableElement), 'internal', '_Impl');
+  if($type->instanceOf(meta::pure::metamodel::type::Class), 
+    | $conventions->className($type),
+    | $conventions->pureTypeToJavaType($type, PureOne)
+  )
+}
+
+function meta::external::language::java::transform::implClassName(conventions: Conventions[1], type:meta::pure::metamodel::type::Type[1]): meta::external::language::java::metamodel::Class[1]
+{
+   $conventions->generateClassName($type, 'internal', '_Impl');
 }
 
 function meta::external::language::java::transform::implClassName(conventions: Conventions[1], pe:PackageableElement[1]): meta::external::language::java::metamodel::Class[1]
 {
    $conventions->generateClassName($pe, 'internal', '_Impl');
+}
+
+function <<access.private>> meta::external::language::java::transform::generateClassName(conventions:Conventions[1], type:meta::pure::metamodel::type::Type[1], zone:String[1], suffix:String[1]): meta::external::language::java::metamodel::Class[1]
+{
+   assert(!$conventions->isProvidedType($type), 'Cannot provide implementation for provided types');
+   //assert($type != Function, 'Cannot handle function, should use pureTypeToJavaType with generic type');
+
+   let packageAndName = if($conventions.typeAndPackageNameStrategy->isEmpty(),
+    |let zoneRoot    = $conventions.basePackageName + '.' + $zone + '.';
+     let package     = $type->match([
+                           u:Unit[1]                                    | $u.measure.package,
+                           mc:meta::pure::mapping::MappingClass<Any>[1] | $mc.generalizations.general->cast(@GenericType).rawType->cast(@meta::pure::metamodel::type::Class<Any>).package,
+                           pe:PackageableElement[1]                     | $pe.package
+                       ])->toOne();
+     let javaPkgName = $zoneRoot + $conventions->identifier($package->elementToPath('.'));
+     let typeName = $type->match([
+                        u:Unit[1]                | $u.name,
+                        pe:PackageableElement[1] | $pe.name
+                    ])->toOne();
+     let name = $conventions->identifier($typeName)->toUpperFirstCharacter()->toOne() + $suffix;
+     pair($javaPkgName, $name);,
+    |$conventions.typeAndPackageNameStrategy->toOne()->eval($type, $conventions)
+   );
+
+   if($type->instanceOf(meta::pure::metamodel::type::Enumeration),
+      | javaEnum(javaPackage($packageAndName.first), $packageAndName.second),
+      | javaClass(javaPackage($packageAndName.first), $packageAndName.second);
+   );
 }
 
 function <<access.private>> meta::external::language::java::transform::generateClassName(conventions:Conventions[1], pe:PackageableElement[1], zone:String[1], suffix:String[1]): meta::external::language::java::metamodel::Class[1]
@@ -393,7 +434,7 @@ function <<access.private>> meta::external::language::java::transform::generateC
    let packageAndName = if ($conventions.typeAndPackageNameStrategy->isEmpty(),
     |let zoneRoot    = $conventions.basePackageName + '.' + $zone + '.';
      let package     = if($pe->instanceOf(meta::pure::mapping::MappingClass), | $pe->cast(@meta::pure::mapping::MappingClass<Any>).generalizations.general->cast(@GenericType).rawType->cast(@meta::pure::metamodel::type::Class<Any>).package->toOne(), | $pe.package->toOne());
-     let javaPkgName = $zoneRoot + $conventions->identifier($package->elementToPath()->replace('::', '.'));
+     let javaPkgName = $zoneRoot + $conventions->identifier($package->elementToPath('.'));
      let name = $conventions->identifier($pe.name->toOne())->toUpperFirstCharacter()->toOne() + $suffix;
      pair($javaPkgName, $name);,
     | $conventions.typeAndPackageNameStrategy->toOne()->eval($pe->cast(@meta::pure::metamodel::type::Type), $conventions)
@@ -1251,10 +1292,15 @@ function meta::external::language::java::transform::defaultProhibitedFunctions(e
 
 function <<access.private>> meta::external::language::java::transform::listIfMulti(base: meta::external::language::java::metamodel::Type[1], mult:Multiplicity[1]): meta::external::language::java::metamodel::Type[1]
 {
-   if(!$mult->hasUpperBound() || ($mult->getUpperBound() > 1 || $mult->getUpperBound() == -1),
+   if($mult->isListMultiplicity(),
       | javaList($base),
       | $base
    );
+}
+
+function meta::external::language::java::transform::isListMultiplicity(mult:Multiplicity[1]): Boolean[1]
+{
+  !$mult->hasUpperBound() || ($mult->getUpperBound() > 1 || $mult->getUpperBound() == -1)
 }
 
 function meta::external::language::java::transform::typeConversion(conventions:Conventions[1], type:meta::pure::metamodel::type::Type[1]): TypeConversion[1]

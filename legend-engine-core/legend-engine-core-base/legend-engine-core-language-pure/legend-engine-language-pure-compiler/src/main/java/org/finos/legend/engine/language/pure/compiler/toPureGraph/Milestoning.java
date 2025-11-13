@@ -17,13 +17,11 @@ package org.finos.legend.engine.language.pure.compiler.toPureGraph;
 import org.eclipse.collections.api.RichIterable;
 import org.eclipse.collections.api.block.function.Function;
 import org.eclipse.collections.api.block.predicate.Predicate;
+import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.ImmutableList;
 import org.eclipse.collections.api.list.ListIterable;
 import org.eclipse.collections.api.list.MutableList;
 import org.eclipse.collections.api.tuple.Pair;
-import org.eclipse.collections.impl.block.factory.Functions;
-import org.eclipse.collections.impl.factory.Lists;
-import org.eclipse.collections.impl.list.mutable.FastList;
 import org.eclipse.collections.impl.tuple.Tuples;
 import org.eclipse.collections.impl.utility.ArrayIterate;
 import org.finos.legend.engine.shared.core.operational.errorManagement.EngineException;
@@ -32,15 +30,14 @@ import org.finos.legend.pure.generated.Root_meta_pure_metamodel_function_propert
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_function_property_QualifiedProperty_Impl;
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_multiplicity_MultiplicityValue_Impl;
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_multiplicity_Multiplicity_Impl;
-import org.finos.legend.pure.generated.Root_meta_pure_metamodel_type_generics_GenericType_Impl;
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_valuespecification_InstanceValue_Impl;
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_valuespecification_SimpleFunctionExpression_Impl;
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_valuespecification_VariableExpression_Impl;
 import org.finos.legend.pure.m3.compiler.postprocessing.processor.milestoning.MilestoningFunctions;
 import org.finos.legend.pure.m3.compiler.postprocessing.processor.milestoning.MilestoningStereotype;
 import org.finos.legend.pure.m3.compiler.postprocessing.processor.milestoning.MilestoningStereotypeEnum;
-import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PropertyOwner;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.ElementWithStereotypes;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.Stereotype;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.LambdaFunction;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.AbstractProperty;
@@ -49,11 +46,13 @@ import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.proper
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.FunctionType;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.generics.GenericType;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.InstanceValue;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.SimpleFunctionExpression;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.ValueSpecification;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.VariableExpression;
+import org.finos.legend.pure.m3.navigation.M3Paths;
 
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -124,12 +123,10 @@ public class Milestoning
     private static MutableList<Property> generateMilestoningDateProperties(CompileContext context, MilestoningStereotype milestoningStereotype, Class<Object> owner)
     {
         GenericType dateGenericType = context.pureModel.getGenericType("Date");
-        MutableList<Property> generatedMilestoningDateProperties = Lists.mutable.ofAll(milestoningStereotype.getTemporalDatePropertyNames()).collect(name -> new Root_meta_pure_metamodel_function_property_Property_Impl<>(name)
+        MutableList<Property> generatedMilestoningDateProperties = Lists.mutable.ofAll(milestoningStereotype.getTemporalDatePropertyNames()).collect(name -> new Root_meta_pure_metamodel_function_property_Property_Impl<>(name, null, context.pureModel.getClass("meta::pure::metamodel::function::property::Property"))
                 ._name(name)
                 ._genericType(dateGenericType)
-                ._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                        ._rawType(context.pureModel.getType("meta::pure::metamodel::function::property::Property"))
-                        ._typeArguments(Lists.fixedSize.of(owner._classifierGenericType(), dateGenericType)))
+                ._classifierGenericType(context.newGenericType(context.pureModel.getType(M3Paths.Property), Lists.fixedSize.of(owner._classifierGenericType(), dateGenericType), Lists.fixedSize.of(context.pureModel.getMultiplicity("zeroone"))))
                 ._multiplicity(context.pureModel.getMultiplicity("one"))
                 ._stereotypes(Lists.fixedSize.of(generatedMilestoningStereotype(context, GeneratedMilestoningStereotype.generatedmilestoningdateproperty)))
                 ._owner(owner));
@@ -139,12 +136,12 @@ public class Milestoning
     private static Property generateMilestoningRangeProperty(CompileContext context, MilestoningStereotype milestoningStereotype, Class<Object> owner)
     {
         GenericType milestoningRangePropertyGenericType = context.resolveGenericType(milestoningStereotype.getMilestoningPropertyClassName());
-        Property generatedMilestoningRangeProperty = new Root_meta_pure_metamodel_function_property_Property_Impl<>(MilestoningFunctions.MILESTONING)
+        Property generatedMilestoningRangeProperty = new Root_meta_pure_metamodel_function_property_Property_Impl<>(MilestoningFunctions.MILESTONING, null, context.pureModel.getClass("meta::pure::metamodel::function::property::Property"))
                 ._name(MilestoningFunctions.MILESTONING)
                 ._genericType(milestoningRangePropertyGenericType)
-                ._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                        ._rawType(context.pureModel.getType("meta::pure::metamodel::function::property::Property"))
-                        ._typeArguments(Lists.fixedSize.of(owner._classifierGenericType(), milestoningRangePropertyGenericType)))
+                ._classifierGenericType(context.newGenericType(context.pureModel.getType(M3Paths.Property),
+                        Lists.fixedSize.of(owner._classifierGenericType(), milestoningRangePropertyGenericType),
+                        Lists.fixedSize.of(context.pureModel.getMultiplicity("zeroone"))))
                 ._multiplicity(context.pureModel.getMultiplicity("zeroone"))
                 ._stereotypes(Lists.fixedSize.of(generatedMilestoningStereotype(context, GeneratedMilestoningStereotype.generatedmilestoningdateproperty)))
                 ._owner(owner);
@@ -179,7 +176,7 @@ public class Milestoning
         {
             MutableList<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property> propertiesUpdated = Lists.mutable.withAll(properties.select(p -> !originalProperties.contains(p))).withAll((Iterable) edgePointProperties);
             MutableList<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.QualifiedProperty> qualifiedPropertiesUpdated = Lists.mutable.withAll(qualifiedPropertiesGetter.valueOf(clazz)).withAll((Iterable) milestoningPropertyTransformations.flatCollect(t -> t.qualfiedPropertiesToAdd));
-            MutableList<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property> originalMilestonedPropertiesUpdated = Lists.mutable.withAll(originalProperties.reject(p -> originalMilestonedProperties.anySatisfy(o -> o.getName().equals(p.getName()))));
+            MutableList<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property> originalMilestonedPropertiesUpdated = Lists.mutable.withAll(originalProperties.reject(p -> originalMilestonedProperties.anySatisfy(o -> o.getName().equals(p.getName()) && o._owner().equals(p._owner()))));
             propertiesSetter.accept(clazz, propertiesUpdated);
             qualifiedPropertiesSetter.accept(clazz, qualifiedPropertiesUpdated);
             originalPropertySetter.accept(clazz, originalMilestonedPropertiesUpdated);
@@ -188,7 +185,8 @@ public class Milestoning
 
     private static MilestoningPropertyTransformation milestoningPropertyTransformations(Property<?, ?> originalProperty, CompileContext context, Class<?> sourceClass, PropertyOwner propertyOwner)
     {
-        MilestoningStereotype returnTypeMilestoningStereotype = temporalStereotypes(((PackageableElement) originalProperty._genericType()._rawType())._stereotypes());
+        Type rawType = originalProperty._genericType()._rawType();
+        MilestoningStereotype returnTypeMilestoningStereotype = (rawType instanceof ElementWithStereotypes) ? temporalStereotypes(((ElementWithStereotypes) rawType)._stereotypes()) : null;
         MilestoningPropertyTransformation milestoningPropertyTransformation = new MilestoningPropertyTransformation(originalProperty);
 
         if (returnTypeMilestoningStereotype != null)
@@ -196,7 +194,7 @@ public class Milestoning
             MutableList<Stereotype> stereotypes = Lists.mutable.withAll(originalProperty._stereotypes());
             MutableList<Stereotype> withMilestoningStereotype = stereotypes.with(generatedMilestoningStereotype(context, GeneratedMilestoningStereotype.generatedmilestoningproperty));
 
-            Property<?, ?> edgePointProperty = edgePointProperty(propertyOwner, originalProperty, stereotypes);
+            Property<?, ?> edgePointProperty = edgePointProperty(propertyOwner, originalProperty, stereotypes, context);
             milestoningPropertyTransformation.setEdgePointProperty(edgePointProperty);
 
             MutableList<QualifiedProperty<?>> milestoningQualifiedPropertyWithArg = newSingleDateMilestoningQualifiedPropertyWithArg(context, sourceClass, propertyOwner, originalProperty, returnTypeMilestoningStereotype, withMilestoningStereotype, edgePointProperty);
@@ -214,13 +212,14 @@ public class Milestoning
         return milestoningPropertyTransformation;
     }
 
-    private static org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> edgePointProperty(PropertyOwner owner, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> originalProperty, MutableList<Stereotype> stereotypes)
+    private static org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> edgePointProperty(PropertyOwner owner, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> originalProperty, MutableList<Stereotype> stereotypes, CompileContext context)
     {
         String edgePointPropertyName = MilestoningFunctions.getEdgePointPropertyName(originalProperty._name());
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity multiplicity = new Root_meta_pure_metamodel_multiplicity_Multiplicity_Impl("")
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity multiplicity = new Root_meta_pure_metamodel_multiplicity_Multiplicity_Impl("", null, context.pureModel.getType(M3Paths.Multiplicity))
                 ._lowerBound(originalProperty._multiplicity()._lowerBound())
-                ._upperBound(new Root_meta_pure_metamodel_multiplicity_MultiplicityValue_Impl("")._value(-1L));
-        return newProperty(owner, originalProperty, edgePointPropertyName, multiplicity, stereotypes);
+                ._upperBound(new Root_meta_pure_metamodel_multiplicity_MultiplicityValue_Impl("", null, context.pureModel.getType(M3Paths.MultiplicityValue))._value(-1L));
+
+        return newProperty(owner, originalProperty, edgePointPropertyName, multiplicity, stereotypes, context);
     }
 
     private static QualifiedProperty<?> newSingleDateMilestoningQualifiedPropertyNoArg(CompileContext context, Class<?> sourceClass, PropertyOwner propertyOwner, Property originalProperty, MilestoningStereotype returnTypeMilestoningStereotype, MutableList<Stereotype> stereotypes, Property edgePointProperty)
@@ -259,10 +258,8 @@ public class Milestoning
 
         GenericType functionType = PureModel.buildFunctionType(Lists.fixedSize.of(v_milestoning), context.pureModel.getGenericType("Boolean"), context.pureModel.getMultiplicity("one"), context.pureModel);
 
-        LambdaFunction filterLambda = new Root_meta_pure_metamodel_function_LambdaFunction_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::function::LambdaFunction"))
-                ._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                        ._rawType(context.pureModel.getType("meta::pure::metamodel::function::LambdaFunction"))
-                        ._typeArguments(FastList.newListWith(functionType)))
+        LambdaFunction filterLambda = new Root_meta_pure_metamodel_function_LambdaFunction_Impl("", null, context.pureModel.getClass(M3Paths.LambdaFunction))
+                ._classifierGenericType(context.newGenericType(context.pureModel.getType(M3Paths.LambdaFunction), Lists.mutable.with(functionType)))
                 ._openVariables(Lists.fixedSize.of("this"))
                 ._expressionSequence(Lists.fixedSize.of(equalExpression));
 
@@ -285,9 +282,10 @@ public class Milestoning
                 ._multiplicity(context.pureModel.getMultiplicity("zeromany"))
                 ._parametersValues(Lists.fixedSize.of(filterLhs, filterInstanceValue));
 
-        GenericType classifierGenericType = new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                ._rawType(context.pureModel.getType("meta::pure::metamodel::function::property::QualifiedProperty"))
-                ._typeArguments(Lists.fixedSize.of(PureModel.buildFunctionType(Lists.mutable.of(thisVar), qualifiedProperty._genericType(), originalProperty._multiplicity(), context.pureModel)));
+        GenericType classifierGenericType = context.newGenericType(
+                context.pureModel.getType("meta::pure::metamodel::function::property::QualifiedProperty"),
+                Lists.fixedSize.of(PureModel.buildFunctionType(Lists.mutable.of(thisVar), qualifiedProperty._genericType(), originalProperty._multiplicity(), context.pureModel))
+        );
 
         SimpleFunctionExpression finalExpression = filterExpression;
         if (originalProperty._multiplicity() == context.pureModel.getMultiplicity("one"))
@@ -342,10 +340,8 @@ public class Milestoning
 
         GenericType functionType = PureModel.buildFunctionType(Lists.fixedSize.of(v_milestoning), context.pureModel.getGenericType("Boolean"), context.pureModel.getMultiplicity("one"), context.pureModel);
 
-        LambdaFunction filterLambda = new Root_meta_pure_metamodel_function_LambdaFunction_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::function::LambdaFunction"))
-                ._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                        ._rawType(context.pureModel.getType("meta::pure::metamodel::function::LambdaFunction"))
-                        ._typeArguments(FastList.newListWith(functionType)))
+        LambdaFunction filterLambda = new Root_meta_pure_metamodel_function_LambdaFunction_Impl("", null, context.pureModel.getClass(M3Paths.LambdaFunction))
+                ._classifierGenericType(context.newGenericType(context.pureModel.getType(M3Paths.LambdaFunction), Lists.mutable.with(functionType)))
                 ._openVariables(returnTypeMilestoningStereotype.getTemporalDatePropertyNames())
                 ._expressionSequence(Lists.fixedSize.of(equalExpression));
 
@@ -379,9 +375,10 @@ public class Milestoning
                     ._parametersValues(Lists.fixedSize.of(filterExpression));
         }
 
-        GenericType classifierGenericType = new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                ._rawType(context.pureModel.getType("meta::pure::metamodel::function::property::QualifiedProperty"))
-                ._typeArguments(Lists.fixedSize.of(PureModel.buildFunctionType(Lists.mutable.of(thisVar).withAll(datesToCompare.collect(Functions.firstOfPair())), qualifiedProperty._genericType(), originalProperty._multiplicity(), context.pureModel)));
+        GenericType classifierGenericType = context.newGenericType(
+                context.pureModel.getType("meta::pure::metamodel::function::property::QualifiedProperty"),
+                Lists.fixedSize.of(PureModel.buildFunctionType(Lists.mutable.of(thisVar).withAll(datesToCompare.collect(Pair::getOne)), qualifiedProperty._genericType(), originalProperty._multiplicity(), context.pureModel))
+        );
 
         qualifiedProperty._classifierGenericType(classifierGenericType);
         qualifiedProperty._expressionSequence(Lists.fixedSize.of(finalExpression));
@@ -433,9 +430,11 @@ public class Milestoning
                     ._parametersValues(Lists.mutable.of(temporalDatePropertyExp, inputStartDate));
 
             LambdaFunction filterLambda = new Root_meta_pure_metamodel_function_LambdaFunction_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::function::LambdaFunction"))
-                    ._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                            ._rawType(context.pureModel.getType("meta::pure::metamodel::function::LambdaFunction"))
-                            ._typeArguments(Lists.mutable.of(PureModel.buildFunctionType(Lists.mutable.of(v_milestoning), context.pureModel.getGenericType("Boolean"), context.pureModel.getMultiplicity("one"), context.pureModel))))
+                    ._classifierGenericType(
+                            context.newGenericType(
+                                    context.pureModel.getType(M3Paths.LambdaFunction),
+                                    Lists.mutable.of(PureModel.buildFunctionType(Lists.mutable.of(v_milestoning), context.pureModel.getGenericType("Boolean"), context.pureModel.getMultiplicity("one"), context.pureModel))
+                            ))
                     ._openVariables(Lists.mutable.of(temporalDatePropertyName))
                     ._expressionSequence(Lists.mutable.of(equalExpression));
 
@@ -459,9 +458,7 @@ public class Milestoning
                     ._parametersValues(Lists.mutable.of(filterLhs, filterInstanceValue));
 
             QualifiedProperty<?> milestoningRangeQualifiedProperty = getQualifiedProperty(propertyOwner, originalProperty, qualifiedPropertyName, originalProperty._multiplicity(), stereotypes)
-                    ._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                            ._rawType(context.pureModel.getType("meta::pure::metamodel::function::property::QualifiedProperty"))
-                            ._typeArguments(Lists.mutable.of(PureModel.buildFunctionType(Lists.mutable.of(thisVar, inputStartDate, inputEndDate), originalProperty._genericType(), originalProperty._multiplicity(), context.pureModel))))
+                    ._classifierGenericType(context.newGenericType(context.pureModel.getType("meta::pure::metamodel::function::property::QualifiedProperty"), Lists.mutable.of(PureModel.buildFunctionType(Lists.mutable.of(thisVar, inputStartDate, inputEndDate), originalProperty._genericType(), originalProperty._multiplicity(), context.pureModel))))
                     ._expressionSequence(Lists.mutable.of(filterExpression));
 
             generatedMilestoningRangeQualifiedProperty.add(milestoningRangeQualifiedProperty);
@@ -469,9 +466,9 @@ public class Milestoning
         return generatedMilestoningRangeQualifiedProperty;
     }
 
-    private static org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> newProperty(PropertyOwner owner, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> originalProperty, String name, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity multiplicity, ListIterable<Stereotype> stereotypes)
+    private static org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> newProperty(PropertyOwner owner, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> originalProperty, String name, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity multiplicity, ListIterable<Stereotype> stereotypes, CompileContext context)
     {
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> property = newAbstractProperty(owner, originalProperty, name, multiplicity, stereotypes, new Root_meta_pure_metamodel_function_property_Property_Impl(name));
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.Property<?, ?> property = newAbstractProperty(owner, originalProperty, name, multiplicity, stereotypes, new Root_meta_pure_metamodel_function_property_Property_Impl(name, null, context.pureModel.getClass("meta::pure::metamodel::function::property::Property")));
         property._classifierGenericType(originalProperty._classifierGenericType());
         return property;
     }
@@ -505,7 +502,7 @@ public class Milestoning
 
     public static Boolean isGeneratedMilestoningQualifiedProperty(AbstractProperty<?> p)
     {
-       return (p._stereotypes().anySatisfy(s -> s._value().equals(GeneratedMilestoningStereotype.generatedmilestoningproperty.name())) &&  (p instanceof QualifiedProperty<?>)) ? true : false;
+        return (p._stereotypes().anySatisfy(s -> s._value().equals(GeneratedMilestoningStereotype.generatedmilestoningproperty.name())) && (p instanceof QualifiedProperty<?>)) ? true : false;
     }
 
     public static Boolean isDateArgGeneratedMilestoningQualifiedProperty(AbstractProperty<?> p)
@@ -533,7 +530,7 @@ public class Milestoning
         return isGeneratedMilestoningQualifiedProperty(property) && property._name().endsWith(ALL_VERSIONS_IN_RANGE_PROPERTY_NAME_SUFFIX);
     }
 
-    public static MutableList<Property<?, ?>> restrictedMilestoningProperties(Class _class, org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Class srcClass, MutableList<Property<?, ?>> properties, PureModel pureModel)
+    public static MutableList<Property<?, ?>> restrictedMilestoningProperties(Class _class, org.finos.legend.engine.protocol.pure.m3.type.Class srcClass, MutableList<Property<?, ?>> properties, PureModel pureModel)
     {
         MilestoningStereotype ms = Milestoning.temporalStereotypes(_class._stereotypes());
         if (ms != null)

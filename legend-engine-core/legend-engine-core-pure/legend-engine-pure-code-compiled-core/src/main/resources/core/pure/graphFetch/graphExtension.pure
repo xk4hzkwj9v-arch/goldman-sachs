@@ -66,7 +66,7 @@ function meta::pure::graphFetch::addSubTrees(onto:GraphFetchTree[1], subTrees:Pr
 
 function <<access.private>> meta::pure::graphFetch::addSubTree(onto:GraphFetchTree[1], subTree:PropertyGraphFetchTree[1]): GraphFetchTree[1]
 {
-   let existingSubTrees = $onto.subTrees->filter(st|$st->cast(@PropertyGraphFetchTree).property == $subTree.property && $st->cast(@PropertyGraphFetchTree).subType == $subTree.subType);
+   let existingSubTrees = $onto.subTrees->filter(st|$st->cast(@PropertyGraphFetchTree)->forSameProperty($subTree));
    assert($existingSubTrees->size() < 2, 'Too many existing');
    $existingSubTrees->match([
       stree0: PropertyGraphFetchTree[0] | ^$onto(subTrees=$onto.subTrees->concatenate($subTree)),
@@ -76,7 +76,11 @@ function <<access.private>> meta::pure::graphFetch::addSubTree(onto:GraphFetchTr
 
 function <<access.private>> meta::pure::graphFetch::forSameProperty(t1:PropertyGraphFetchTree[1], t2:PropertyGraphFetchTree[1]): Boolean[1]
 {
-   $t1.property == $t2.property && $t1.parameters == $t2.parameters && $t1.alias == $t2.alias && $t1.subType == $t2.subType;
+  let isPropertySame = if($t1.property->instanceOf(QualifiedProperty) && $t2.property->instanceOf(QualifiedProperty),
+    | ($t1.property.name == $t2.property.name) && ($t1.property->functionType() == $t2.property->functionType()),
+    | $t1.property == $t2.property
+  );
+  $isPropertySame && $t1.parameters == $t2.parameters && $t1.alias == $t2.alias && $t1.subType == $t2.subType;
 }
 
 function meta::pure::graphFetch::addSubTypeTrees(onto:GraphFetchTree[1], subTypeTrees:SubTypeGraphFetchTree[*]): GraphFetchTree[1]
@@ -430,9 +434,9 @@ function <<access.private>> meta::pure::graphFetch::mergePropertiesFromBaseSubTr
 
 function <<access.private>> meta::pure::graphFetch::enrichSourceTreeNodeForProperty(srcNode:GraphFetchTree[1], setImplementation: PureInstanceSetImplementation[1], tgtPgft:PropertyGraphFetchTree[1], extensions:meta::pure::extension::Extension[*], visitedFunctions:Map<String,ScanPropertiesState>[1]): Pair<GraphFetchTree, Map<String, ScanPropertiesState>>[1]
 {
-   let owner = $srcNode->match([
+   let srcNodeOwner = $srcNode->match([
       r:RootGraphFetchTree<Any>[1] | $r.class,
-      p:PropertyGraphFetchTree[1]  | if ($p.subType->isNotEmpty(), |$p.subType->toOne(), | $p.property->functionReturnType().rawType->cast(@Class<Any>)->toOne())
+      p:PropertyGraphFetchTree[1]  | if ($p.subType->isNotEmpty(), |$p.subType->toOne(), | $p.property->functionReturnType().rawType->toOne());
    ]);
 
    let isPropertyTemporalMilestoned = $tgtPgft.property->hasGeneratedMilestoningPropertyStereotype();
@@ -440,8 +444,9 @@ function <<access.private>> meta::pure::graphFetch::enrichSourceTreeNodeForPrope
    let requiredProperty = if($isPropertyTemporalMilestoned, |$setImplementation.class->propertyByName($tgtPgft.property->edgePointPropertyName()->toOne()), |$tgtPgft.property);
    let propertyMappings = $setImplementation.propertyMappings->filter(pm|$pm.property == $requiredProperty)->cast(@PurePropertyMapping);
 
-   if($propertyMappings->isNotEmpty() || ($requiredProperty->isNotEmpty() && ($requiredProperty->toOne()->isPropertyAutoMapped($setImplementation) || $setImplementation->isNoMappingDefaultToEmpty($requiredProperty->toOne()) || $setImplementation->isPartOfMerge())),
+   if($srcNodeOwner->instanceOf(Class) && ($propertyMappings->isNotEmpty() || ($requiredProperty->isNotEmpty() && ($requiredProperty->toOne()->isPropertyAutoMapped($setImplementation) || $setImplementation->isNoMappingDefaultToEmpty($requiredProperty->toOne()) || $setImplementation->isPartOfMerge()))),
       {|
+         let owner = $srcNodeOwner->cast(@Class<Any>);
          let returnType   = $tgtPgft.property->functionReturnType().rawType->toOne();
 
          let childSetImpls = $returnType->match([
@@ -517,12 +522,12 @@ function <<access.private>> meta::pure::graphFetch::enrichSourceTreeNodeForPrope
          // TODO - remove when propertySubTypes are embedded in propertyTrees
          let setClasses = $childSetImpls->map(s | $s.srcClass);
          let inlinedPropertyGraphTrees = $inlinedGraphTree.subTrees->cast(@PropertyGraphFetchTree);
-
+        
          let withSubTypes        = $inlinedPropertyGraphTrees->concatenate($inlinedPropertyGraphTrees->map(pgft | let appendAtPath = $propertyPaths.current->filter(path| $path.values->size() > 1)->cast(@List<PropertyPathNode>);
                                                                                                             if($appendAtPath->isEmpty(),
                                                                                                                | $setClasses->map(sc | if($sc->getAllTypeGeneralisationsExcluded()->contains($pgft.property.genericType.rawType->toOne()), | ^$pgft(subType=$sc->cast(@Class<Any>)), | [])),
                                                                                                                | let val = list($appendAtPath->map(x|$x.values)->cast(@PropertyPathNode)->tail());
-                                                                                                                 $pgft->getSubTreeNodesAtPath($val, $setClasses->cast(@Class<Any>), $extensions);
+                                                                                                                 $pgft->getSubTreeNodesAtPath($val, $setClasses->filter(t | $t->instanceOf(Class))->cast(@Class<Any>), $extensions);
                                                                                                             );
                                                                                                      ));
          let srcNodeProperties   = $withSubTypes->filter(p | $owner->getAllTypeGeneralisations()->contains($p.property->meta::pure::functions::meta::ownerClass()));
@@ -616,11 +621,11 @@ function <<access.private>> meta::pure::graphFetch::enrichSourceTreeNode(srcNode
                                               pair($srcNode, ^Map<String,ScanPropertiesState>())
                                             ).first;
 
-   let srcClass = $setImplementation.srcClass->toOne()->cast(@Class<Any>);
+   let srcClass = $setImplementation.srcClass->toOne();
    let srcNodeOwner = $srcNode->typeFromGraphFetchTree();
 
-   if($setImplementation.filter->isNotEmpty() && $srcClass == $srcNodeOwner,
-      | $subTrees->enrichSourceTreeNodeForExpression($srcClass, $setImplementation.filter.expressionSequence->at(0)),
+   if($srcClass->instanceOf(Class) && $setImplementation.filter->isNotEmpty() && $srcClass == $srcNodeOwner,
+      | $subTrees->enrichSourceTreeNodeForExpression($srcClass->cast(@Class<Any>), $setImplementation.filter.expressionSequence->at(0)),
       | $subTrees
    );
 }

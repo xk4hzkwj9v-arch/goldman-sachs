@@ -20,6 +20,7 @@ import org.finos.legend.engine.plan.execution.stores.relational.connection.drive
 import org.finos.legend.engine.plan.execution.stores.relational.connection.driver.commands.RelationalDatabaseCommandsVisitor;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class DuckDBCommands extends RelationalDatabaseCommands
 {
@@ -48,7 +49,14 @@ public class DuckDBCommands extends RelationalDatabaseCommands
     }
 
     @Override
-    public String dropTable(String tableName, String location)
+    public String load(String tableName, String location, List<Column> columns)
+    {
+        String columnTypesString = columns.stream().map(c -> String.format("'%s': '%s'", c.name, c.type)).collect(Collectors.joining(", ", "{", "}"));
+        return "CREATE TABLE " + tableName + " AS SELECT * FROM read_csv('" + location + "', header = true, columns = " + columnTypesString + ");";
+    }
+
+    @Override
+    public String dropTable(String tableName)
     {
         return "DROP TABLE " + tableName + ";";
     }

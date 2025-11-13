@@ -214,8 +214,8 @@ class UnitemporalDeltaTest extends BaseTest
                 .dateTimeInName(batchTimeInName)
                 .dateTimeOutName(batchTimeOutName)
                 .build())
-            .addOptimizationFilters(OptimizationFilter.of(expiryDateName, expiryDateName + "_lower", expiryDateName + "_upper"))
-            .addOptimizationFilters(OptimizationFilter.of(idName, idName + "_lower", idName + "_upper"))
+            .addOptimizationFilters(OptimizationFilter.of(expiryDateName))
+            .addOptimizationFilters(OptimizationFilter.of(idName))
             .build();
 
         PlannerOptions options = PlannerOptions.builder().cleanupStagingData(false).collectStatistics(true).build();
@@ -250,21 +250,29 @@ class UnitemporalDeltaTest extends BaseTest
         // 2. Execute plans and verify results
         expectedStats = createExpectedStatsMap(0, 0, 0, 0, 0);
         executePlansAndVerifyResults(ingestMode, options, datasets, schema, expectedDataPass3, expectedStats);
+
+        // ------------ Perform Pass4 with lower bound equals upper bound -------------------------
+        String dataPass4 = basePathForInput + "with_optimization_filter/staging_data_pass4.csv";
+        String expectedDataPass4 = basePathForExpected + "with_optimization_filter/expected_pass4.csv";
+        // 1. Load staging table
+        loadBasicStagingData(dataPass4);
+        // 2. Execute plans and verify results
+        expectedStats = createExpectedStatsMap(1, 0, 0, 1, 0);
+        executePlansAndVerifyResults(ingestMode, options, datasets, schema, expectedDataPass4, expectedStats, fixedClock_2000_01_01);
     }
 
     @Test
     void testMilestoningWithMaxVersionGreaterThanDoNotPerform() throws Exception
     {
-        DatasetDefinition mainTable = TestUtils.getUnitemporalMainTableWithVersion();
-        DatasetDefinition stagingTable = TestUtils.getStagingTableWithVersion();
+        DatasetDefinition mainTable = TestUtils.getUnitemporalMainTableWithVersionWithoutDigest();
+        DatasetDefinition stagingTable = TestUtils.getStagingTableWithVersionWithoutDigest();
 
-        String[] schema = new String[]{idName, nameName, incomeName, startTimeName, expiryDateName, digestName, versionName, batchIdInName, batchIdOutName, batchTimeInName, batchTimeOutName};
+        String[] schema = new String[]{idName, nameName, incomeName, startTimeName, expiryDateName, versionName, batchIdInName, batchIdOutName, batchTimeInName, batchTimeOutName};
 
         // Create staging table
         createStagingTable(stagingTable);
 
         UnitemporalDelta ingestMode = UnitemporalDelta.builder()
-            .digestField(digestName)
             .transactionMilestoning(BatchIdAndDateTime.builder()
                 .batchIdInName(batchIdInName)
                 .batchIdOutName(batchIdOutName)
@@ -285,7 +293,7 @@ class UnitemporalDeltaTest extends BaseTest
         String dataPass1 = basePathForInput + "with_max_versioning/greater_than/without_dedup/staging_data_pass1.csv";
         String expectedDataPass1 = basePathForExpected + "with_max_versioning/greater_than/without_dedup/expected_pass1.csv";
         // 1. Load staging table
-        loadStagingDataWithVersion(dataPass1);
+        loadStagingDataWithVersionWithoutDigest(dataPass1);
         // 2. Execute plans and verify results
         Map<String, Object> expectedStats = createExpectedStatsMap(3, 0, 3, 0, 0);
         executePlansAndVerifyResults(ingestMode, options, datasets, schema, expectedDataPass1, expectedStats, fixedClock_2000_01_01);
@@ -297,7 +305,7 @@ class UnitemporalDeltaTest extends BaseTest
         String dataPass2 = basePathForInput + "with_max_versioning/greater_than/without_dedup/staging_data_pass2.csv";
         String expectedDataPass2 = basePathForExpected + "with_max_versioning/greater_than/without_dedup/expected_pass2.csv";
         // 1. Load staging table
-        loadStagingDataWithVersion(dataPass2);
+        loadStagingDataWithVersionWithoutDigest(dataPass2);
         // 2. Execute plans and verify results
         expectedStats = createExpectedStatsMap(4, 0, 1, 2, 0);
         executePlansAndVerifyResults(ingestMode, options, datasets, schema, expectedDataPass2, expectedStats, fixedClock_2000_01_01);
@@ -306,7 +314,7 @@ class UnitemporalDeltaTest extends BaseTest
         String dataPass3 = "src/test/resources/data/empty_file.csv";
         String expectedDataPass3 = basePathForExpected + "with_max_versioning/greater_than/without_dedup/expected_pass3.csv";
         // 1. Load staging table
-        loadStagingDataWithVersion(dataPass3);
+        loadStagingDataWithVersionWithoutDigest(dataPass3);
         // 2. Execute plans and verify results
         expectedStats = createExpectedStatsMap(0, 0, 0, 0, 0);
         executePlansAndVerifyResults(ingestMode, options, datasets, schema, expectedDataPass3, expectedStats);
@@ -965,16 +973,15 @@ class UnitemporalDeltaTest extends BaseTest
     @Test
     void testMilestoningWithMaxVersioningFail() throws Exception
     {
-        DatasetDefinition mainTable = TestUtils.getUnitemporalMainTableWithVersion();
-        DatasetDefinition stagingTable = TestUtils.getStagingTableWithVersion();
+        DatasetDefinition mainTable = TestUtils.getUnitemporalMainTableWithVersionWithoutDigest();
+        DatasetDefinition stagingTable = TestUtils.getStagingTableWithVersionWithoutDigest();
 
-        String[] schema = new String[]{idName, nameName, incomeName, startTimeName, expiryDateName, digestName, versionName, batchIdInName, batchIdOutName, batchTimeInName, batchTimeOutName};
+        String[] schema = new String[]{idName, nameName, incomeName, startTimeName, expiryDateName, versionName, batchIdInName, batchIdOutName, batchTimeInName, batchTimeOutName};
 
         // Create staging table
         createStagingTable(stagingTable);
 
         UnitemporalDelta ingestMode = UnitemporalDelta.builder()
-            .digestField(digestName)
             .transactionMilestoning(BatchIdAndDateTime.builder()
                 .batchIdInName(batchIdInName)
                 .batchIdOutName(batchIdOutName)
@@ -994,7 +1001,7 @@ class UnitemporalDeltaTest extends BaseTest
         String dataPass1 = basePathForInput + "with_max_versioning/greater_than/without_dedup/staging_data_pass1.csv";
         String expectedDataPass1 = basePathForExpected + "with_max_versioning/greater_than/without_dedup/expected_pass1.csv";
         // 1. Load staging table
-        loadStagingDataWithVersion(dataPass1);
+        loadStagingDataWithVersionWithoutDigest(dataPass1);
         // 2. Execute plans and verify results
         Map<String, Object> expectedStats = createExpectedStatsMap(3, 0, 3, 0, 0);
 

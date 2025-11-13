@@ -14,6 +14,7 @@
 
 package org.finos.legend.engine.language.pure.compiler.test;
 
+import org.eclipse.collections.impl.list.mutable.FastList;
 import org.junit.Test;
 
 public class TestServiceCompilationFromGrammar extends TestCompilationFromGrammar.TestCompilationFromGrammarTestSuite
@@ -235,7 +236,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "    [\n" +
                 "    ];\n" +
                 "  }\n" +
-                "}\n", "COMPILATION error at [28:12-34]: Can't find type 'test::class2'");
+                "}\n", "COMPILATION error at [28:20-31]: Can't find type 'test::class2'");
         // test service execution mapping
         test(resource + "###Service\n" +
                 "Service test::Service\n" +
@@ -303,7 +304,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "      { [], res:   Result<Any|*>[1]|$res.values->cast(@TabularDataSet).rows->size() == 1 }\n" +
                 "    ];\n" +
                 "  }\n" +
-                "}\n", "COMPILATION error at [37:13-35]: Can't find type 'Result<Any|*>'");
+                "}\n", "COMPILATION error at [37:20-32]: Can't find type 'Result'");
         // check service execution embedded runtime
         test(resource + "###Service\n" +
                 "Service test::Service\n" +
@@ -640,7 +641,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "      data: 'testData';\n" +
                 "    }\n" +
                 "  }\n" +
-                "}\n", "COMPILATION error at [28:12-34]: Can't find type 'test::class2'");
+                "}\n", "COMPILATION error at [28:20-31]: Can't find type 'test::class2'");
         // check service execution mapping
         test(resource + "###Service\n" +
                 "Service test::Service\n" +
@@ -749,7 +750,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "      asserts: [{ [], res:   Result<Any|*>[1]|$res.values->cast(@TabularDataSet).rows->size() == 1 }];\n" +
                 "    }\n" +
                 "  }\n" +
-                "}\n", "COMPILATION error at [50:23-45]: Can't find type 'Result<Any|*>'");
+                "}\n", "COMPILATION error at [50:30-42]: Can't find type 'Result'");
 
         test(resource + "###Service\n" +
                 "Service meta::pure::myServiceMulti\n" +
@@ -868,7 +869,28 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "    [\n" +
                 "    ];\n" +
                 "  }\n" +
-                "}\n", "COMPILATION error at [28:68-71]: Can't find a match for function 'from(class[*],Runtime[1],Mapping[1])'");
+                "}\n", "COMPILATION error at [28:68-71]: Can't find a match for function 'from(class[*],PackageableRuntime[1],Mapping[1])'");
+
+        test(resource + "###Service\n" +
+                "Service test::Service\n" +
+                "{\n" +
+                "  pattern: 'url/myUrl/';\n" +
+                "  owners: ['ownerName', 'ownerName2'];\n" +
+                "  documentation: 'test';\n" +
+                "  autoActivateUpdates: true;\n" +
+                "  execution: Single\n" +
+                "  {\n" +
+                // intentionally mess up the spacing here to test source information
+                "    query: |test::class.all()->graphFetch(#{test::class{prop1}}#)->from(test::mapping, test::runtime);\n" +
+                "  }\n" +
+                "  test: Single\n" +
+                "  {\n" +
+                "    data: 'moreThanData';\n" +
+                "    asserts:\n" +
+                "    [\n" +
+                "    ];\n" +
+                "  }\n" +
+                "}\n");
 
         // test the assert with toOne compiles
         test(resource + "###Service\n" +
@@ -887,7 +909,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "    data: 'moreThanData';\n" +
                 "    asserts:\n" +
                 "    [\n" +
-                "        { [], res: meta::pure::mapping::Result[1]|$res.values->toOne()->size() == 1 }\n" +
+                "        { [], res: meta::pure::mapping::Result<test::class|*>[1]|$res.values->toOne()->size() == 1 }\n" +
                 "    ];\n" +
                 "  }\n" +
                 "}\n");
@@ -922,7 +944,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "    data: 'moreThanData';\n" +
                 "    asserts:\n" +
                 "    [\n" +
-                "        { [], res: meta::pure::mapping::Result[1]|$res.values->toOne()->size() == 1 }\n" +
+                "        { [], res: meta::pure::mapping::Result<test::class|*>[1]|$res.values->toOne()->size() == 1 }\n" +
                 "    ];\n" +
                 "  }\n" +
                 "}\n");
@@ -2526,66 +2548,66 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
 
         //Should no longer throw errors. Correctly aggregates under listed connection
         test(resource + "###Service\n" +
-                        "Service test::service::FirmService\n" +
-                        "{\n" +
-                        "  pattern: '/testFirmService';\n" +
-                        "  owners:\n" +
-                        "  [\n" +
-                        "    'owner1',\n" +
-                        "    'owner2'\n" +
-                        "  ];\n" +
-                        "  documentation: '';\n" +
-                        "  autoActivateUpdates: true;\n" +
-                        "  execution: Single\n" +
-                        "  {\n" +
-                        "    query: |test::model::Firm.all()->graphFetch(#{test::model::Firm{employees{firstName,lastName},legalName}}#)->serialize(#{test::model::Firm{employees{firstName,lastName},legalName}}#);\n" +
-                        "    mapping: test::mapping::FirmMapping;\n" +
-                        "    runtime: test::runtime::SFirmRuntime;\n" +
-                        "  }\n" +
-                        "  testSuites:\n" +
-                        "  [\n" +
-                        "    testSuite1:\n" +
-                        "    {\n" +
-                        "      data:\n" +
-                        "      [\n" +
-                        "        connections:\n" +
-                        "        [\n" +
-                        "          connection1:\n" +
-                        "            ExternalFormat\n" +
-                        "            #{\n" +
-                        "              contentType: 'application/json';\n" +
-                        "              data: '[{\"employees\":[{\"firstName\":\"firstName 36\",\"lastName\":\"lastName 77\"}],\"legalName\":\"legalName 19\"}, {\"employees\":[{\"firstName\":\"firstName 37\",\"lastName\":\"lastName 78\"}],\"legalName\":\"legalName 20\"}]';\n" +
-                        "            }#,\n" +
-                        "          connection1:\n" +
-                        "            ExternalFormat\n" +
-                        "            #{\n" +
-                        "              contentType: 'application/json';\n" +
-                        "              data: '[{\"employees\":[{\"firstName\":\"firstName 36\",\"lastName\":\"lastName 77\"}],\"legalName\":\"legalName 19\"}, {\"employees\":[{\"firstName\":\"firstName 37\",\"lastName\":\"lastName 78\"}],\"legalName\":\"legalName 20\"}]';\n" +
-                        "            }#\n" +
-                        "        ]\n" +
-                        "      ]\n" +
-                        "      tests:\n" +
-                        "      [\n" +
-                        "        test1:\n" +
-                        "        {\n" +
-                        "          asserts:\n" +
-                        "          [\n" +
-                        "            assert1:\n" +
-                        "              EqualToJson\n" +
-                        "              #{\n" +
-                        "                expected:\n" +
-                        "                  ExternalFormat\n" +
-                        "                  #{\n" +
-                        "                    contentType: 'application/json';\n" +
-                        "                    data: '{\"employees\":[{\"firstName\":\"firstName 36\",\"lastName\":\"lastName 77\"}],\"legalName\":\"legalName 19\"}';\n" +
-                        "                  }#;\n" +
-                        "              }#\n" +
-                        "          ]\n" +
-                        "        }\n" +
-                        "      ]\n" +
-                        "    }\n" +
-                        "  ]\n" +
-                        "}\n"
+                "Service test::service::FirmService\n" +
+                "{\n" +
+                "  pattern: '/testFirmService';\n" +
+                "  owners:\n" +
+                "  [\n" +
+                "    'owner1',\n" +
+                "    'owner2'\n" +
+                "  ];\n" +
+                "  documentation: '';\n" +
+                "  autoActivateUpdates: true;\n" +
+                "  execution: Single\n" +
+                "  {\n" +
+                "    query: |test::model::Firm.all()->graphFetch(#{test::model::Firm{employees{firstName,lastName},legalName}}#)->serialize(#{test::model::Firm{employees{firstName,lastName},legalName}}#);\n" +
+                "    mapping: test::mapping::FirmMapping;\n" +
+                "    runtime: test::runtime::SFirmRuntime;\n" +
+                "  }\n" +
+                "  testSuites:\n" +
+                "  [\n" +
+                "    testSuite1:\n" +
+                "    {\n" +
+                "      data:\n" +
+                "      [\n" +
+                "        connections:\n" +
+                "        [\n" +
+                "          connection1:\n" +
+                "            ExternalFormat\n" +
+                "            #{\n" +
+                "              contentType: 'application/json';\n" +
+                "              data: '[{\"employees\":[{\"firstName\":\"firstName 36\",\"lastName\":\"lastName 77\"}],\"legalName\":\"legalName 19\"}, {\"employees\":[{\"firstName\":\"firstName 37\",\"lastName\":\"lastName 78\"}],\"legalName\":\"legalName 20\"}]';\n" +
+                "            }#,\n" +
+                "          connection1:\n" +
+                "            ExternalFormat\n" +
+                "            #{\n" +
+                "              contentType: 'application/json';\n" +
+                "              data: '[{\"employees\":[{\"firstName\":\"firstName 36\",\"lastName\":\"lastName 77\"}],\"legalName\":\"legalName 19\"}, {\"employees\":[{\"firstName\":\"firstName 37\",\"lastName\":\"lastName 78\"}],\"legalName\":\"legalName 20\"}]';\n" +
+                "            }#\n" +
+                "        ]\n" +
+                "      ]\n" +
+                "      tests:\n" +
+                "      [\n" +
+                "        test1:\n" +
+                "        {\n" +
+                "          asserts:\n" +
+                "          [\n" +
+                "            assert1:\n" +
+                "              EqualToJson\n" +
+                "              #{\n" +
+                "                expected:\n" +
+                "                  ExternalFormat\n" +
+                "                  #{\n" +
+                "                    contentType: 'application/json';\n" +
+                "                    data: '{\"employees\":[{\"firstName\":\"firstName 36\",\"lastName\":\"lastName 77\"}],\"legalName\":\"legalName 19\"}';\n" +
+                "                  }#;\n" +
+                "              }#\n" +
+                "          ]\n" +
+                "        }\n" +
+                "      ]\n" +
+                "    }\n" +
+                "  ]\n" +
+                "}\n"
         );
 
         // Mis-match between parameter type & parameter value
@@ -3438,7 +3460,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
     public void testExecutionEnvironmentCompilation()
     {
         test("###Service\n" +
-        "ExecutionEnvironment test::executionEnvironment\n" +
+                "ExecutionEnvironment test::executionEnvironment\n" +
                 "{\n" +
                 "  executions:\n" +
                 "  [\n" +
@@ -3453,7 +3475,7 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "      runtime: test::myRuntime2;\n" +
                 "    }\n" +
                 "  ];\n" +
-                "}\n","COMPILATION error at [8:16-31]: Can't find mapping 'test::myMapping1'");
+                "}\n", "COMPILATION error at [8:16-31]: Can't find mapping 'test::myMapping1'");
 
         String resource = "Class test::class\n" +
                 "{\n" +
@@ -3491,6 +3513,210 @@ public class TestServiceCompilationFromGrammar extends TestCompilationFromGramma
                 "      runtime: test::runtime;\n" +
                 "    }\n" +
                 "  ];\n" +
-                "}\n","COMPILATION error at [27:16-31]: Can't find runtime 'test::myRuntime1'");
+                "}\n", "COMPILATION error at [27:16-31]: Can't find runtime 'test::myRuntime1'");
+
+        test(resource + "###Service\n" +
+                "ExecutionEnvironment test::executionEnvironment\n" +
+                "{\n" +
+                "  executions:\n" +
+                "  [\n" +
+                "    UAT:\n" +
+                "    {\n" +
+                "      mapping: test::mapping;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::myRuntime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    },\n" +
+                "    PROD:\n" +
+                "    {\n" +
+                "      mapping: test::mapping;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::myRuntime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    }\n" +
+                "  ];\n" +
+                "}\n","COMPILATION error at [20:1-45:1]: Error in 'test::executionEnvironment': Cannot resolve binding. Error: Execution error at (resource:/platform/pure/essential/meta/graph/pathToElement.pure line:20 column:12), \"'test::bind' is not a valid PackageableElement: could not find 'test' in Root\"");
+
+        String binding = "###ExternalFormat\n" +
+                "Binding test::bind\n" +
+                "{\n" +
+                "  contentType: 'application/json';\n" +
+                "  modelIncludes: [\n" +
+                "    test::class\n" +
+                "  ];\n" +
+                "}\n";
+        test(resource + binding + "###Service\n" +
+                "ExecutionEnvironment test::executionEnvironment\n" +
+                "{\n" +
+                "  executions:\n" +
+                "  [\n" +
+                "    UAT:\n" +
+                "    {\n" +
+                "      mapping: test::mapping;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::runtime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    },\n" +
+                "    PROD:\n" +
+                "    {\n" +
+                "      mapping: test::mapping;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::runtime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    }\n" +
+                "  ];\n" +
+                "}\n");
+
+        test(resource + binding + "###Service\n" +
+                "ExecutionEnvironment test::executionEnvironment\n" +
+                "{\n" +
+                "  executions:\n" +
+                "  [\n" +
+                "    UAT:\n" +
+                "    {\n" +
+                "      mapping: test::mapping;\n" +
+                "      runtime: test::runtime;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::runtime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    },\n" +
+                "    PROD:\n" +
+                "    {\n" +
+                "      mapping: test::mapping;\n" +
+                "      runtime: test::runtime;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::runtime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    }\n" +
+                "  ];\n" +
+                "}\n", "COMPILATION error at [32:5-42:5]: Cannot use both runtime and runtime components");
+
+    }
+
+    @Test
+    public void testMappingRuntimeCompatibility()
+    {
+        String resource = "Class test::class\n" +
+                "{\n" +
+                "  prop1 : Integer[0..1];\n" +
+                "}\n" +
+                "###Mapping\n" +
+                "Mapping test::mapping\n" +
+                "(\n" +
+                ")\n" +
+                "Mapping test::mapping2\n" +
+                "(\n" +
+                ")\n" +
+                "###Connection\n" +
+                "JsonModelConnection test::connection\n" +
+                "{\n" +
+                "  class : test::class;" +
+                "  url : 'asd';\n" +
+                "}\n" +
+                "###Runtime\n" +
+                "Runtime test::runtime\n" +
+                "{\n" +
+                " mappings: [test::mapping];\n" +
+                "}\n";
+
+        test(resource + "###Service\n" +
+                "ExecutionEnvironment test::executionEnvironment\n" +
+                "{\n" +
+                "  executions:\n" +
+                "  [\n" +
+                "    PROD:\n" +
+                "    {\n" +
+                "      mapping: test::mapping2;\n" +
+                "      runtime: test::runtime;\n" +
+                "    }\n" +
+                "  ];\n" +
+                "}\n", null, FastList.newListWith("COMPILATION error at [30:16-28]: Execution Environment 'test::executionEnvironment', key: 'PROD', Runtime 'test::runtime' does not cover mapping 'test::mapping2'"));
+
+        test(resource + "###Service \n" +
+                "Service test::Service \n" +
+                "{ \n" +
+                "  pattern: 'url/myUrl/'; \n" +
+                "  owners: ['ownerName']; \n" +
+                "  documentation: 'test'; \n" +
+                "  autoActivateUpdates: true; \n" +
+                "  execution: Single \n" +
+                "  { \n" +
+                "    query: test::class.all()->project([col(p|$p.prop1, 'prop1')]); \n" +
+                "    mapping: test::mapping2; \n" +
+                "    runtime: test::runtime; \n" +
+                "  }\n" +
+                "}", null, FastList.newListWith("COMPILATION error at [33:14-26]: Service 'test::Service' Runtime 'test::runtime' does not cover mapping 'test::mapping2'"));
+
+        test(resource + "###Service\n" +
+                "Service test::Service\n" +
+                "{\n" +
+                "  pattern: 'url/myUrl/';\n" +
+                "  owners: ['ownerName'];\n" +
+                "  documentation: 'test';\n" +
+                "  autoActivateUpdates: true;\n" +
+                "  execution: Multi\n" +
+                "  {\n" +
+                "    query: src:    test::class[1]|$src.prop1;\n" +
+                "    key: 'env';\n" +
+                "    executions['PROD']:\n" +
+                "    {\n" +
+                "      mapping: test::mapping2;\n" +
+                "      runtime: test::runtime;\n" +
+                "    }\n" +
+                "    executions['QA']:\n" +
+                "    {\n" +
+                "      mapping: test::mapping2;\n" +
+                "      runtime: test::runtime;\n" +
+                "    }\n" +
+                "  }\n" +
+                "}\n", null, FastList.newListWith(
+                        "COMPILATION error at [36:16-28]: Service 'test::Service', key: 'PROD', Runtime 'test::runtime' does not cover mapping 'test::mapping2'",
+                "COMPILATION error at [41:16-28]: Service 'test::Service', key: 'QA', Runtime 'test::runtime' does not cover mapping 'test::mapping2'"));
+
+        String binding = "###ExternalFormat\n" +
+                "Binding test::bind\n" +
+                "{\n" +
+                "  contentType: 'application/json';\n" +
+                "  modelIncludes: [\n" +
+                "    test::class\n" +
+                "  ];\n" +
+                "}\n";
+        test(resource + binding + "###Service\n" +
+                "ExecutionEnvironment test::executionEnvironment\n" +
+                "{\n" +
+                "  executions:\n" +
+                "  [\n" +
+                "    UAT:\n" +
+                "    {\n" +
+                "      mapping: test::mapping2;\n" +
+                "      runtimeComponents:\n" +
+                "       {\n" +
+                "           runtime: test::runtime;\n" +
+                "           class: test::class;\n" +
+                "           binding: test::bind;\n" +
+                "       }\n" +
+                "    }\n" +
+                "  ];\n" +
+                "}\n", null, FastList.newListWith(
+                        "COMPILATION error at [40:12-34]: Execution Environment 'test::executionEnvironment', key: 'UAT', Runtime 'test::runtime' does not cover mapping 'test::mapping2'"
+        ));
     }
 }

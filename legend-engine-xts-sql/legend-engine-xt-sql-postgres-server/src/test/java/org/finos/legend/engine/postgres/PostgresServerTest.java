@@ -14,14 +14,6 @@
 
 package org.finos.legend.engine.postgres;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ParameterMetaData;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.dropwizard.testing.junit.ResourceTestRule;
@@ -29,6 +21,7 @@ import org.eclipse.collections.api.tuple.Pair;
 import org.finos.legend.engine.language.pure.compiler.toPureGraph.PureModel;
 import org.finos.legend.engine.postgres.auth.AnonymousIdentityProvider;
 import org.finos.legend.engine.postgres.auth.NoPasswordAuthenticationMethod;
+import org.finos.legend.engine.postgres.config.OpenTelemetryConfig;
 import org.finos.legend.engine.postgres.config.ServerConfig;
 import org.finos.legend.engine.postgres.handler.legend.LegendExecutionService;
 import org.finos.legend.engine.postgres.handler.legend.LegendSessionFactory;
@@ -39,8 +32,20 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Test;
+import org.postgresql.PGProperty;
 import org.postgresql.util.PSQLException;
 import org.postgresql.util.ServerErrorMessage;
+import org.slf4j.bridge.SLF4JBridgeHandler;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ParameterMetaData;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Properties;
 
 public class PostgresServerTest
 {
@@ -50,6 +55,8 @@ public class PostgresServerTest
 
     static
     {
+        SLF4JBridgeHandler.removeHandlersForRootLogger();
+        SLF4JBridgeHandler.install();
         Pair<PureModel, ResourceTestRule> pureModelResourceTestRulePair = SqlExecuteTest.getPureModelResourceTestRulePair();
         resources = pureModelResourceTestRulePair.getTwo();
     }
@@ -75,7 +82,7 @@ public class PostgresServerTest
         try (
                 Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
                         "dummy", "dummy");
-                PreparedStatement statement = connection.prepareStatement("SELECT * FROM service.\"/personService\"");
+                PreparedStatement statement = connection.prepareStatement("SELECT * FROM service.\"/personService\"")
         )
         {
             ResultSetMetaData resultSetMetaData = statement.getMetaData();
@@ -109,6 +116,7 @@ public class PostgresServerTest
 
     /**
      * Verify that schema created as part of the metadata H2 DB creation exits
+     *
      * @throws SQLException on errors
      */
     @Test
@@ -152,6 +160,114 @@ public class PostgresServerTest
     }
 
     @Test
+    public void testSimpleQuery() throws SQLException
+    {
+        Properties info = new Properties();
+        PGProperty.USER.set(info, "dummy");
+        PGProperty.PASSWORD.set(info, "dummy");
+        PGProperty.PREFER_QUERY_MODE.set(info, "simple");
+        try (
+                Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres", info);
+                PreparedStatement statement = connection.prepareStatement("SELECT * FROM service.\"/personService\"");
+                ResultSet resultSet = statement.executeQuery()
+        )
+        {
+            int rows = 0;
+            while (resultSet.next())
+            {
+                rows++;
+            }
+            Assert.assertEquals(4, rows);
+        }
+    }
+
+    @Test
+    public void concurrentConnectionTest() throws SQLException
+    {
+        try (
+                Connection connection1 = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        "dummy", "dummy");
+                Connection connection2 = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        "dummy", "dummy");
+                PreparedStatement statement1 = connection1.prepareStatement("SELECT * FROM service.\"/personService\"");
+                PreparedStatement statement2 = connection2.prepareStatement("SELECT * FROM service.\"/personService\"");
+                ResultSet resultSet1 = statement1.executeQuery();
+                ResultSet resultSet2 = statement2.executeQuery()
+        )
+        {
+            int rows1 = 0;
+            while (resultSet1.next())
+            {
+                rows1++;
+            }
+            Assert.assertEquals(4, rows1);
+            int rows2 = 0;
+            while (resultSet2.next())
+            {
+                rows2++;
+            }
+            Assert.assertEquals(4, rows2);
+        }
+    }
+
+    @Test
+    public void testSuccessAfterFailure() throws SQLException
+    {
+        Properties info = new Properties();
+        PGProperty.USER.set(info, "dummy");
+        PGProperty.PASSWORD.set(info, "dummy");
+        PGProperty.LOG_SERVER_ERROR_DETAIL.set(info, "false");
+
+        try (
+                Connection connection1 = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        info);
+                PreparedStatement statement1 = connection1.prepareStatement("SELECT * FROM service.\"/personServiceNonExistent\"");
+                PreparedStatement statement2 = connection1.prepareStatement("SELECT * FROM service.\"/personService\"")
+        )
+        {
+
+            PSQLException exception = Assert.assertThrows(PSQLException.class, statement1::executeQuery);
+            Assert.assertEquals("ERROR: IllegalArgumentException: No Service found for pattern '/personServiceNonExistent'", exception.getMessage());
+            int rows2 = 0;
+            ResultSet resultSet2 = statement2.executeQuery();
+            while (resultSet2.next())
+            {
+                rows2++;
+            }
+            Assert.assertEquals(4, rows2);
+        }
+    }
+
+    @Test
+    public void testSuccessAfterFailureInSimple() throws SQLException
+    {
+        Properties info = new Properties();
+        PGProperty.USER.set(info, "dummy");
+        PGProperty.PASSWORD.set(info, "dummy");
+        PGProperty.PREFER_QUERY_MODE.set(info, "simple");
+        PGProperty.LOG_SERVER_ERROR_DETAIL.set(info, "false");
+
+        try (
+                Connection connection1 = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        info);
+                PreparedStatement statement1 = connection1.prepareStatement("SELECT * FROM service.\"/personServiceNonExistent\"");
+                PreparedStatement statement2 = connection1.prepareStatement("SELECT * FROM service.\"/personService\"")
+        )
+        {
+
+            PSQLException exception = Assert.assertThrows(PSQLException.class, statement1::executeQuery);
+            Assert.assertEquals("ERROR: IllegalArgumentException: No Service found for pattern '/personServiceNonExistent'", exception.getMessage());
+            int rows2 = 0;
+            ResultSet resultSet2 = statement2.executeQuery();
+            while (resultSet2.next())
+            {
+                rows2++;
+            }
+            Assert.assertEquals(4, rows2);
+        }
+    }
+
+    @Test
     public void testTableFunctionSyntax() throws SQLException
     {
         try (
@@ -161,6 +277,40 @@ public class PostgresServerTest
                 ResultSet resultSet = statement.executeQuery()
         )
         {
+            int rows = 0;
+            while (resultSet.next())
+            {
+                rows++;
+            }
+            Assert.assertEquals(4, rows);
+        }
+    }
+
+    @Test
+    public void testAutoCommitOff() throws SQLException
+    {
+        try (
+                Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        "dummy", "dummy")
+        )
+        {
+            connection.setAutoCommit(false);
+            Assert.assertFalse(connection.getAutoCommit());
+        }
+    }
+
+    @Test
+    public void testFetchSizePreparedStatement() throws SQLException
+    {
+        try (
+                Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        "dummy", "dummy")
+        )
+        {
+            connection.setAutoCommit(false);
+            PreparedStatement statement = connection.prepareStatement("SELECT * FROM service('/personService')");
+            statement.setFetchSize(1);
+            ResultSet resultSet = statement.executeQuery();
             int rows = 0;
             while (resultSet.next())
             {
@@ -208,6 +358,9 @@ public class PostgresServerTest
         }
     }
 
+    /**
+     * This query format is used by the postgres jdbc driver
+     */
     @Test
     public void testShowTxn() throws SQLException
     {
@@ -224,6 +377,39 @@ public class PostgresServerTest
                 rows++;
             }
             Assert.assertEquals(1, rows);
+        }
+    }
+
+    /**
+     * This query format is used by the postgres odbc driver
+     */
+    @Test
+    public void testShowTxnOdbc() throws SQLException
+    {
+        String sql = "SHOW transaction_isolation";
+        try (
+                Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        "dummy", "dummy");
+                PreparedStatement preparedStatement = connection.prepareStatement(sql);
+                ResultSet psResultSet = preparedStatement.executeQuery();
+                Statement statement = connection.createStatement()
+        )
+        {
+            int psRows = 0;
+            while (psResultSet.next())
+            {
+                psRows++;
+            }
+            Assert.assertEquals(1, psRows);
+
+            Assert.assertTrue(statement.execute(sql));
+            ResultSet statementResultSet = statement.getResultSet();
+            int statementRows = 0;
+            while (statementResultSet.next())
+            {
+                statementRows++;
+            }
+            Assert.assertEquals(1, statementRows);
         }
     }
 
@@ -288,6 +474,25 @@ public class PostgresServerTest
     }
 
     @Test
+    public void testPgType() throws SQLException
+    {
+        try (
+                Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
+                        "dummy", "dummy");
+                PreparedStatement statement = connection.prepareStatement("SELECT oid, typbasetype FROM pg_type");
+                ResultSet resultSet = statement.executeQuery()
+        )
+        {
+            int rows = 0;
+            while (resultSet.next())
+            {
+                rows++;
+            }
+            Assert.assertEquals(24, rows);
+        }
+    }
+
+    @Test
     public void testConnectionIsValid() throws SQLException
     {
         try (
@@ -321,7 +526,7 @@ public class PostgresServerTest
         try (
                 Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
                         "dummy", "dummy");
-                PreparedStatement statement = connection.prepareStatement("SELECT blah FROM service('/blah')");
+                PreparedStatement statement = connection.prepareStatement("SELECT blah FROM service('/blah')")
         )
         {
             PSQLException exception = Assert.assertThrows(PSQLException.class, statement::executeQuery);
@@ -337,7 +542,7 @@ public class PostgresServerTest
         try (
                 Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
                         "dummy", "dummy");
-                PreparedStatement statement = connection.prepareStatement("SELECT \"some_random_column_name\" FROM service('/personService')");
+                PreparedStatement statement = connection.prepareStatement("SELECT \"some_random_column_name\" FROM service('/personService')")
         )
         {
             PSQLException exception = Assert.assertThrows(PSQLException.class, statement::executeQuery);
@@ -354,7 +559,7 @@ public class PostgresServerTest
         try (
                 Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
                         "dummy", "dummy");
-                PreparedStatement statement = connection.prepareStatement("SELECT blah FROM service('/blah')");
+                PreparedStatement statement = connection.prepareStatement("SELECT blah FROM service('/blah')")
         )
         {
             PSQLException exception = Assert.assertThrows(PSQLException.class, statement::getMetaData);
@@ -370,7 +575,7 @@ public class PostgresServerTest
         try (
                 Connection connection = DriverManager.getConnection("jdbc:postgresql://127.0.0.1:" + testPostgresServer.getLocalAddress().getPort() + "/postgres",
                         "dummy", "dummy");
-                PreparedStatement statement = connection.prepareStatement("SELECT \"some_random_column_name\" FROM service('/personService')");
+                PreparedStatement statement = connection.prepareStatement("SELECT \"some_random_column_name\" FROM service('/personService')")
         )
         {
             PSQLException exception = Assert.assertThrows(PSQLException.class, statement::getMetaData);

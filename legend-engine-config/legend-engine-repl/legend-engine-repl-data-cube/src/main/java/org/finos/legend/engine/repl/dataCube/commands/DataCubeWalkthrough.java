@@ -14,25 +14,6 @@
 
 package org.finos.legend.engine.repl.dataCube.commands;
 
-import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.eclipse.collections.api.block.function.Function0;
-import org.eclipse.collections.api.factory.Lists;
-import org.eclipse.collections.api.list.MutableList;
-import org.finos.legend.engine.plan.execution.stores.relational.connection.driver.DatabaseManager;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.DatabaseConnection;
-import org.finos.legend.engine.repl.client.Client;
-import org.finos.legend.engine.repl.core.Command;
-import org.finos.legend.engine.repl.core.commands.Execute;
-import org.finos.legend.engine.repl.dataCube.server.REPLServer;
-import org.finos.legend.engine.repl.relational.RelationalReplExtension;
-import org.finos.legend.engine.repl.relational.schema.Table;
-import org.finos.legend.engine.repl.relational.shared.ConnectionHelper;
-import org.finos.legend.engine.repl.shared.DocumentationHelper;
-import org.jline.reader.Candidate;
-import org.jline.reader.LineReader;
-import org.jline.reader.ParsedLine;
-
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -40,9 +21,31 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Objects;
-
-import static org.finos.legend.engine.repl.relational.schema.MetadataReader.getTables;
-import static org.finos.legend.engine.repl.shared.REPLHelper.*;
+import java.util.stream.Collectors;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.eclipse.collections.api.block.function.Function0;
+import org.eclipse.collections.api.factory.Lists;
+import org.eclipse.collections.api.list.MutableList;
+import org.finos.legend.engine.plan.execution.stores.relational.connection.driver.DatabaseManager;
+import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.RelationalDatabaseConnection;
+import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Table;
+import org.finos.legend.engine.repl.client.Client;
+import org.finos.legend.engine.repl.core.Command;
+import org.finos.legend.engine.repl.core.commands.Execute;
+import org.finos.legend.engine.repl.dataCube.server.REPLServer;
+import org.finos.legend.engine.repl.dataCube.shared.DataCubeSampleData;
+import org.finos.legend.engine.repl.relational.RelationalReplExtension;
+import org.finos.legend.engine.repl.relational.shared.ConnectionHelper;
+import org.finos.legend.engine.repl.shared.DocumentationHelper;
+import static org.finos.legend.engine.repl.shared.REPLHelper.ansiDim;
+import static org.finos.legend.engine.repl.shared.REPLHelper.ansiGreen;
+import static org.finos.legend.engine.repl.shared.REPLHelper.ansiYellow;
+import static org.finos.legend.engine.repl.shared.REPLHelper.getLineWidth;
+import static org.finos.legend.engine.repl.shared.REPLHelper.wrap;
+import org.jline.reader.Candidate;
+import org.jline.reader.LineReader;
+import org.jline.reader.ParsedLine;
 
 public class DataCubeWalkthrough implements Command
 {
@@ -135,7 +138,7 @@ public class DataCubeWalkthrough implements Command
 
     public static class DataCubeWalkthrough1 extends DocumentationHelper.Walkthrough
     {
-        public static final MutableList<String> SELECT_ALL = Lists.mutable.with("select()");
+        public static final MutableList<String> SELECT_ALL = Lists.mutable.empty();
         public static final MutableList<String> FILTER = Lists.mutable.with("filter(x|$x.Year == 2010)");
         public static final MutableList<String> EXTEND = Lists.mutable.withAll(FILTER).with("extend(~Total: x|$x.Gold + $x.Silver + $x.Bronze)");
         public static final MutableList<String> GROUP_BY = Lists.mutable.withAll(EXTEND).with("groupBy(~Country, ~Total: x|$x.Total: x|$x->sum())");
@@ -154,17 +157,23 @@ public class DataCubeWalkthrough implements Command
         @Override
         public void beforeStep()
         {
-            DatabaseConnection databaseConnection = ConnectionHelper.getDatabaseConnection(this.client.getModelState().parse(), DataCube.getLocalConnectionPath());
+            RelationalDatabaseConnection databaseConnection = ConnectionHelper.getDatabaseConnection(this.client.getModelState().parse(), DataCube.getLocalConnectionPath());
+
+            MutableList<Table> tables = ConnectionHelper.getTables(databaseConnection, this.client.getPlanExecutor()).collect(Collectors.toCollection(Lists.mutable::empty));
+
             try (
                     InputStream inputStream = Thread.currentThread().getContextClassLoader().getResourceAsStream("org/finos/legend/engine/repl/dataCube/walkthrough/sport-data.csv");
                     Connection connection = ConnectionHelper.getConnection(databaseConnection, client.getPlanExecutor());
                     Statement statement = connection.createStatement())
             {
-                MutableList<Table> tables = getTables(connection);
-                this.tableName = tableName == null ? "table" + (tables.size() + 1) : tableName;
+                if (tables.anySatisfy(table -> table.name.equals(DataCubeSampleData.SPORT.tableName)))
+                {
+                    this.tableName = DataCubeSampleData.SPORT.tableName;
+                }
+                this.tableName = this.tableName == null ? "table" + (tables.size() + 1) : this.tableName;
                 // automatically create new table for walkthrough if it doesn't exist or somehow dropped between walkthrough steps
                 // NOTE: if the table has been replaced or changed somehow, the walkthrough will fail (we should consider resetting the table)
-                if (!tables.anySatisfy(t -> t.name.equals(this.tableName)))
+                if (!tables.anySatisfy(table -> table.name.equals(this.tableName)))
                 {
                     Path tempFile = Files.createTempFile("walkthrough-sample-data", ".csv");
                     FileOutputStream fos = new FileOutputStream(tempFile.toFile());
@@ -207,9 +216,7 @@ public class DataCubeWalkthrough implements Command
                         this.printCommand(this.query(SELECT_ALL, 0), true);
                         this.println("  ^ specifies which database and table to access");
                         this.printCommand(this.query(SELECT_ALL, 1), true);
-                        this.println("                                        ^ shows ALL columns");
-                        this.printCommand(this.query(SELECT_ALL, 2), true);
-                        this.println("                                                  ^ specifies the execution context");
+                        this.println("                                              ^ specifies the execution context");
                         this.printFooter();
                         return null;
                     },
@@ -299,11 +306,11 @@ public class DataCubeWalkthrough implements Command
                                 "history with ArrowUp/Down key, etc.")));
                         this.println("");
                         this.println(wrap("The function documentation lookup tool can be quite helpful, for example, to view documentation and " +
-                                "usages for 'filter', use the following command:"));
-                        this.printCommand("doc meta::pure::functions::relation::filter");
+                                "usages for function 'filter', use the following command:"));
+                        this.printCommand("doc collection/iteration/filter");
                         this.println(ansiDim(printRule(null)));
                         this.println(DocumentationHelper.generateANSIFunctionDocumentation(this.client.getFunctionDocumentation("meta::pure::functions::relation::filter"), this.client.getDocumentationAdapterKeys()));
-                        this.client.addCommandToHistory("doc meta::pure::functions::relation::filter");
+                        this.client.addCommandToHistory("doc collection/iteration/filter");
                         this.println(ansiDim(printRule(null)));
                         this.println("");
                         this.println(wrap("Also, don't forget to hit the 'Tab' key while typing up an expression, the compiler can help validate " +
@@ -324,6 +331,11 @@ public class DataCubeWalkthrough implements Command
         private RelationalReplExtension getRelationalExtension()
         {
             return this.client.getReplExtensions().selectInstancesOf(RelationalReplExtension.class).getFirst();
+        }
+
+        public String getTableName()
+        {
+            return this.tableName;
         }
 
         private String query(MutableList<String> parts, Integer indexToHighlight)

@@ -21,12 +21,17 @@ import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.ClassMappingVisitor;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.OperationClassMapping;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.aggregationAware.AggregationAwareClassMapping;
+import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.relationFunction.RelationFunctionClassMapping;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.modelToModel.mapping.PureInstanceClassMapping;
 import org.finos.legend.engine.shared.core.operational.errorManagement.EngineException;
 import org.finos.legend.pure.generated.Root_meta_pure_mapping_SetImplementationContainer_Impl;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.mapping.Mapping;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.mapping.OperationSetImplementation;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.mapping.relation.RelationFunctionInstanceSetImplementation;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.mapping.SetImplementation;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.FunctionDefinition;
+import org.finos.legend.pure.m3.navigation.function.FunctionDescriptor;
+import org.finos.legend.pure.m3.navigation.function.InvalidFunctionDescriptorException;
 
 import java.util.stream.Collectors;
 
@@ -48,15 +53,15 @@ public class ClassMappingSecondPassBuilder implements ClassMappingVisitor<SetImp
         if (classMapping.extendsClassMappingId != null)
         {
             String superSetId = classMapping.extendsClassMappingId;
-            ImmutableSet<SetImplementation> superSets = HelperMappingBuilder.getAllClassMappings(parentMapping).select(c -> c._id().equals(superSetId));
-            if (superSets.size() == 0)
+            ImmutableSet<SetImplementation> superSets = HelperMappingBuilder.getAllClassMappings(this.parentMapping).select(c -> c._id().equals(superSetId));
+            if (superSets.isEmpty())
             {
-                throw new EngineException("Can't find extends class mapping '" + superSetId + "' in mapping '" + HelperModelBuilder.getElementFullPath(parentMapping, this.context.pureModel.getExecutionSupport()) + "'", classMapping.sourceInformation, EngineErrorType.COMPILATION);
+                throw new EngineException("Can't find extends class mapping '" + superSetId + "' in mapping '" + HelperModelBuilder.getElementFullPath(this.parentMapping, this.context.pureModel.getExecutionSupport()) + "'", classMapping.sourceInformation, EngineErrorType.COMPILATION);
             }
             if (superSets.size() > 1)
             {
                 String parents = superSets.stream().map(superSet -> "'" + HelperModelBuilder.getElementFullPath(superSet._parent(), this.context.pureModel.getExecutionSupport()) + "'").sorted().collect(Collectors.joining(", "));
-                throw new EngineException("Duplicated class mappings found with ID '" + superSetId + "' in mapping '" + HelperModelBuilder.getElementFullPath(parentMapping, this.context.pureModel.getExecutionSupport()) + "'" + "; parent mapping for duplicated: " + parents, classMapping.sourceInformation, EngineErrorType.COMPILATION);
+                throw new EngineException("Duplicated class mappings found with ID '" + superSetId + "' in mapping '" + HelperModelBuilder.getElementFullPath(this.parentMapping, this.context.pureModel.getExecutionSupport()) + "'; parent mapping for duplicated: " + parents, classMapping.sourceInformation, EngineErrorType.COMPILATION);
             }
         }
         this.context.getCompilerExtensions().getExtraClassMappingSecondPassProcessors().forEach(processor -> processor.value(classMapping, this.parentMapping, this.context));
@@ -66,13 +71,13 @@ public class ClassMappingSecondPassBuilder implements ClassMappingVisitor<SetImp
     @Override
     public SetImplementation visit(OperationClassMapping classMapping)
     {
-        OperationSetImplementation operationSetImplementation = (OperationSetImplementation) parentMapping._classMappings().detect(c -> c._id().equals(HelperMappingBuilder.getClassMappingId(classMapping, this.context)));
+        OperationSetImplementation operationSetImplementation = (OperationSetImplementation) this.parentMapping._classMappings().detect(c -> c._id().equals(HelperMappingBuilder.getClassMappingId(classMapping, this.context)));
         return operationSetImplementation._parameters(ListIterate.collect(classMapping.parameters, classMappingId ->
         {
-            SetImplementation match = HelperMappingBuilder.getAllClassMappings(parentMapping).detect(c -> c._id().equals(classMappingId));
+            SetImplementation match = HelperMappingBuilder.getAllClassMappings(this.parentMapping).detect(c -> c._id().equals(classMappingId));
             if (match == null)
             {
-                throw new EngineException("Can't find class mapping '" + classMappingId + "' in mapping '" + HelperModelBuilder.getElementFullPath(parentMapping, this.context.pureModel.getExecutionSupport()) + "'", classMapping.sourceInformation, EngineErrorType.COMPILATION);
+                throw new EngineException("Can't find class mapping '" + classMappingId + "' in mapping '" + HelperModelBuilder.getElementFullPath(this.parentMapping, this.context.pureModel.getExecutionSupport()) + "'", classMapping.sourceInformation, EngineErrorType.COMPILATION);
             }
             return new Root_meta_pure_mapping_SetImplementationContainer_Impl("", null, context.pureModel.getClass("meta::pure::mapping::SetImplementationContainer"))._id(classMappingId)._setImplementation(match);
         }));
@@ -89,5 +94,24 @@ public class ClassMappingSecondPassBuilder implements ClassMappingVisitor<SetImp
     {
         this.context.getCompilerExtensions().getExtraAggregationAwareClassMappingSecondPassProcessors().forEach(processor -> processor.value(classMapping, this.parentMapping, this.context));
         return null;
+    }
+
+    @Override
+    public SetImplementation visit(RelationFunctionClassMapping classMapping)
+    {
+        RelationFunctionInstanceSetImplementation setImpl = (RelationFunctionInstanceSetImplementation) parentMapping._classMappings().detect(c -> c._id().equals(HelperMappingBuilder.getClassMappingId(classMapping, context)));
+        String functionPath = classMapping.relationFunction.path;
+        String functionId;
+        try
+        {
+            functionId = FunctionDescriptor.isValidFunctionDescriptor(functionPath) ? FunctionDescriptor.functionDescriptorToId(functionPath) : functionPath;
+        }
+        catch (InvalidFunctionDescriptorException e)
+        {
+            throw new EngineException("Invalid function descriptor specified!", classMapping.relationFunction.sourceInformation, EngineErrorType.COMPILATION, e);
+        }
+        FunctionDefinition<?> relationFunction = (FunctionDefinition<?>) context.resolvePackageableElement(functionId, classMapping.sourceInformation);
+        setImpl._relationFunction(relationFunction);
+        return setImpl;
     }
 }

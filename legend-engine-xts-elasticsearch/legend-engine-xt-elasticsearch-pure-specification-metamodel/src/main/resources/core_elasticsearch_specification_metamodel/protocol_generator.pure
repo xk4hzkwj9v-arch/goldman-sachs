@@ -35,7 +35,7 @@ function meta::external::store::elasticsearch::specification::metamodel::generat
   let defaultConventions = conventions($config.purePackage, $config.javaPackage, $basePackageStr);
   let profile = '%s::ESProfile'->format($config.purePackage)->pathToElement()->cast(@Profile);
   let conventions = ^$defaultConventions(defaultClassPurpose = ^ElasticsearchPurpose(profile = $profile));
-  let taxonomies = $pack->findTaxonomies();
+  let taxonomies = allTypes($config)->findTaxonomies($config);
   let package = javaPackage($config.javaPackage);
 
   let visitorByTaxonomy = newMap($taxonomies->map(t|pair($t, $t->generateVisitor($package, $conventions))));
@@ -43,7 +43,8 @@ function meta::external::store::elasticsearch::specification::metamodel::generat
   let context = ^Context(conventions=$conventions,
                          rootPackage=$package,
                          taxonomies = $taxonomies,
-                         visitorByTaxonomy=$visitorByTaxonomy);
+                         visitorByTaxonomy=$visitorByTaxonomy,
+                         configuration = $config);
 
   let exclusions = $config.elementsToBeExcluded->concatenate('meta::external::store::elasticsearch::v7::metamodel::specification::LiteralOrExpression');
   let javaClasses = $pack->map(c|generateElasticsearchSpecificationClasses($c, $exclusions, $context));
@@ -145,7 +146,7 @@ function <<access.private>> meta::external::store::elasticsearch::specification:
   let withExtend = if ($superType.rawType == Any, |$cls, |$cls->jextends(pureTypeToJavaType($context.conventions, $superType->toOne(), PureOne)));
   let base = if ($c->hasStereotype('abstract', typemodifiers) || $isTopClass, |$withExtend->addModifiers('abstract'), |$withExtend);
 
-  let children = $c->findChildren()->sortBy(x | $x.name->toOne());
+  let children = $c->findChildren([])->sortBy(x | $x.name->toOne());
 
   let withJackson = if ($isTopClass,
     | $base->annotate(^meta::external::language::java::metamodel::annotations::json::JsonTypeInfo(
@@ -185,7 +186,7 @@ function <<access.private>> meta::external::store::elasticsearch::specification:
       []
   );
 
-  let fullCls = if ($taxonomy->isEmpty(),
+  let fullCls = if ($taxonomy->isEmpty() || !$context.configuration.generateVisitor,
     |$withJackson,
     |$withJackson->addMethod(buildAccept($withJackson, $c, $taxonomy->toOne(), $context));
   );

@@ -143,6 +143,7 @@ buildMilestoningVariableExpression:             LATEST_DATE | DATE | variable
 ;
 expressionInstance:                             NEW_SYMBOL (variable | qualifiedName)
                                                 (LESS_THAN typeArguments? (PIPE multiplicityArguments)? GREATER_THAN)? (identifier)?
+                                                (typeVariableValues)?
                                                 PAREN_OPEN
                                                     expressionInstanceParserPropertyAssignment? (COMMA expressionInstanceParserPropertyAssignment)*
                                                 PAREN_CLOSE
@@ -200,7 +201,7 @@ dslExtension:                                   ISLAND_OPEN (dslExtensionContent
 ;
 dslExtensionContent:                            ISLAND_START | ISLAND_BRACE_OPEN | ISLAND_CONTENT | ISLAND_HASH | ISLAND_BRACE_CLOSE | ISLAND_END
 ;
-type:                                           (qualifiedName (LESS_THAN typeArguments? (PIPE multiplicityArguments)? GREATER_THAN)?)
+type:                                           (qualifiedName (LESS_THAN typeArguments? (PIPE multiplicityArguments)? GREATER_THAN)?) typeVariableValues?
                                                 |
                                                 (
                                                     BRACE_OPEN
@@ -209,8 +210,26 @@ type:                                           (qualifiedName (LESS_THAN typeAr
                                                     BRACE_CLOSE
                                                 )
                                                 |
+                                                    relationType
+                                                |
                                                 unitName
 ;
+
+
+relationType :  PAREN_OPEN
+                   columnInfo (COMMA columnInfo)*
+                PAREN_CLOSE
+;
+
+columnInfo:                                     columnName COLON type multiplicity?
+;
+
+columnName: identifier
+;
+
+typeVariableValues: PAREN_OPEN (instanceLiteral (COMMA instanceLiteral)*)? PAREN_CLOSE
+;
+
 functionTypePureType:                           type multiplicity
 ;
 typeAndMultiplicityParameters:                  LESS_THAN ((typeParameters multiplictyParameters?) | multiplictyParameters) GREATER_THAN
@@ -247,5 +266,5 @@ toMultiplicity:                                 INTEGER | STAR
 
 
 
-functionIdentifier:                         qualifiedName PAREN_OPEN (qualifiedName multiplicity (COMMA qualifiedName multiplicity)*)? PAREN_CLOSE COLON qualifiedName multiplicity
+functionIdentifier:                             qualifiedName PAREN_OPEN (functionTypePureType (COMMA functionTypePureType)*)? PAREN_CLOSE COLON functionTypePureType
 ;

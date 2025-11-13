@@ -14,6 +14,15 @@
 
 package org.finos.legend.engine.language.pure.compiler.test;
 
+import net.javacrumbs.jsonunit.JsonAssert;
+import org.eclipse.collections.api.tuple.Pair;
+import org.finos.legend.engine.language.pure.compiler.Compiler;
+import org.finos.legend.engine.language.pure.compiler.toPureGraph.PureModel;
+import org.finos.legend.engine.language.pure.grammar.from.PureGrammarParser;
+import org.finos.legend.engine.protocol.pure.v1.model.context.PureModelContextData;
+import org.finos.legend.engine.protocol.pure.m3.type.generics.GenericType;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.Lambda;
+import org.finos.legend.engine.shared.core.ObjectMapperFactory;
 import org.junit.Test;
 
 public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompilationFromGrammarTestSuite
@@ -31,6 +40,22 @@ public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompil
                         "   #>{a::A.tb}#->filter(i|$i.id == 'ok')\n" +
                         "}"
         );
+    }
+
+    @Test
+    public void lambdaRelationReturnType() throws Exception
+    {
+        Pair<PureModelContextData, PureModel> pureModelPair = test(
+                "###Relational\n" +
+                        "Database a::A (Table tb(id Integer))\n"
+        );
+
+        Lambda lambda = PureGrammarParser.newInstance().parseLambda("|#>{a::A.tb}#->select()");
+        GenericType genericType = Compiler.getLambdaReturnGenericType(lambda, pureModelPair.getTwo());
+        String actualValue = ObjectMapperFactory.getNewStandardObjectMapperWithPureProtocolExtensionSupports().writeValueAsString(genericType);
+        JsonAssert.assertJsonEquals(
+                "{\"multiplicityArguments\":[],\"rawType\":{\"_type\":\"packageableType\",\"fullPath\":\"meta::pure::store::RelationStoreAccessor\"},\"typeArguments\":[{\"multiplicityArguments\":[],\"rawType\":{\"_type\":\"relationType\",\"columns\":[{\"genericType\":{\"multiplicityArguments\":[],\"rawType\":{\"_type\":\"packageableType\",\"fullPath\":\"Integer\"},\"typeArguments\":[],\"typeVariableValues\":[]},\"multiplicity\":{\"lowerBound\":0,\"upperBound\":1},\"name\":\"id\"}]},\"typeArguments\":[],\"typeVariableValues\":[]}],\"typeVariableValues\":[]}",
+                actualValue);
     }
 
     @Test
@@ -539,7 +564,7 @@ public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompil
                         "{\n" +
                         "   #>{a::A.tb}#->sort(~id2)\n" +
                         "}",
-                "COMPILATION error at [7:18-21]: Can't find a match for function 'sort(RelationStoreAccessor[1],ColSpec[1])"
+                "COMPILATION error at [7:18-21]: Can't find a match for function 'sort(RelationStoreAccessor<(id:Integer)>[1],ColSpec<(id2:NULL)>[1])"
         );
     }
 
@@ -555,7 +580,7 @@ public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompil
                         "{\n" +
                         "   #>{a::A.tb}#->sort(~id->desc())\n" +
                         "}",
-                "COMPILATION error at [7:28-31]: Can't find a match for function 'desc(ColSpec[1])'"
+                "COMPILATION error at [7:28-31]: Can't find a match for function 'desc(ColSpec<(id:Integer)>[1])'"
         );
     }
 
@@ -630,7 +655,6 @@ public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompil
                 "COMPILATION error at [7:104-107]: The column 'eid2' can't be found in the relation (id2:Integer, errr:String)"
         );
     }
-
 
     @Test
     public void testGroupBy()
@@ -738,6 +762,112 @@ public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompil
         );
     }
 
+    @Test
+    public void testPivot()
+    {
+        test(
+                "###Relational\n" +
+                        "Database a::A (" +
+                        "   Table tb(id Integer, other VARCHAR(200))" +
+                        ")\n" +
+                        "\n" +
+                        "###Pure\n" +
+                        "function test::f():Any[*]\n" +
+                        "{\n" +
+                        "   #>{a::A.tb}#->pivot(~[other], ~new : x|$x.id : y|$y->sum())\n" +
+                        "}"
+        );
+    }
+
+    // TODO: @akphi casting syntax should be supported in engine as it works in Pure
+//    @Test
+//    public void testPivotCompose()
+//    {
+//        test(
+//                "###Relational\n" +
+//                        "Database a::A (" +
+//                        "   Table tb(id Integer, other VARCHAR(200))" +
+//                        ")\n" +
+//                        "\n" +
+//                        "###Pure\n" +
+//                        "function test::f():Any[*]\n" +
+//                        "{\n" +
+//                        "   #>{a::A.tb}#->pivot(~[other], ~new : x|$x.id : y|$y->sum())->cast(@meta::pure::metamodel::relation::Relation<(new:Integer)>)\n" +
+//                        "}"
+//        );
+//    }
+
+    @Test
+    public void testErrorPivotComposeWithoutCasting()
+    {
+        test(
+                "###Relational\n" +
+                        "Database a::A (" +
+                        "   Table tb(id Integer, other VARCHAR(200))" +
+                        ")\n" +
+                        "\n" +
+                        "###Pure\n" +
+                        "function test::f():Any[*]\n" +
+                        "{\n" +
+                        "   #>{a::A.tb}#->pivot(~[other], ~new : x|$x.id : y|$y->sum())->select(~many)\n" +
+                        "}",
+                "COMPILATION error at [7:73-76]: The column 'many' can't be found in the relation ()"
+        );
+    }
+
+    @Test
+    public void testPivotErrorCol()
+    {
+        test(
+                "###Relational\n" +
+                        "Database a::A (" +
+                        "   Table tb(id Integer, other VARCHAR(200))" +
+                        ")\n" +
+                        "\n" +
+                        "###Pure\n" +
+                        "function test::f():Any[*]\n" +
+                        "{\n" +
+                        "   #>{a::A.tb}#->pivot(~[oteher], ~new : x|$x.id : y|$y->sum())\n" +
+                        "}",
+                "COMPILATION error at [7:26-31]: The column 'oteher' can't be found in the relation (id:Integer, other:String)"
+        );
+    }
+
+    @Test
+    public void testPivotErrorAggMap()
+    {
+        test(
+                "###Relational\n" +
+                        "Database a::A (" +
+                        "   Table tb(id Integer, other VARCHAR(200))" +
+                        ")\n" +
+                        "\n" +
+                        "###Pure\n" +
+                        "function test::f():Any[*]\n" +
+                        "{\n" +
+                        "   #>{a::A.tb}#->pivot(~[other], ~new : x|$x.ied : y|$y->sum())\n" +
+                        "}",
+                "COMPILATION error at [7:46-48]: The column 'ied' can't be found in the relation (id:Integer, other:String)"
+        );
+    }
+
+    @Test
+    public void testPivotErrorAggReduce()
+    {
+        test(
+                "###Relational\n" +
+                        "Database a::A (" +
+                        "   Table tb(id Integer, other VARCHAR(200))" +
+                        ")\n" +
+                        "\n" +
+                        "###Pure\n" +
+                        "function test::f():Any[*]\n" +
+                        "{\n" +
+                        "   #>{a::A.tb}#->pivot(~[other], ~new : x|$x.other : y|$y->sum())\n" +
+                        "}",
+                "COMPILATION error at [7:60-62]: Can't find a match for function 'sum(String[*])"
+        );
+    }
 
     @Override
     public String getDuplicatedElementTestCode()
@@ -756,5 +886,4 @@ public class TestRelationFunctions extends TestCompilationFromGrammar.TestCompil
     {
         return "COMPILATION error at [5:1-7:1]: Duplicated element 'anything::somethingelse'";
     }
-
 }

@@ -20,11 +20,10 @@ import org.finos.legend.engine.persistence.components.common.FilterType;
 import org.finos.legend.engine.persistence.components.common.Resources;
 import org.finos.legend.engine.persistence.components.common.StatisticName;
 import org.finos.legend.engine.persistence.components.executor.Executor;
+import org.finos.legend.engine.persistence.components.executor.TabularData;
 import org.finos.legend.engine.persistence.components.ingestmode.BulkLoad;
 import org.finos.legend.engine.persistence.components.ingestmode.IngestMode;
-import org.finos.legend.engine.persistence.components.ingestmode.IngestModeOptimizationColumnHandler;
 import org.finos.legend.engine.persistence.components.ingestmode.IngestModeVisitors;
-import org.finos.legend.engine.persistence.components.ingestmode.TempDatasetsEnricher;
 import org.finos.legend.engine.persistence.components.logicalplan.LogicalPlan;
 import org.finos.legend.engine.persistence.components.logicalplan.datasets.Dataset;
 import org.finos.legend.engine.persistence.components.logicalplan.datasets.DatasetDefinition;
@@ -43,7 +42,7 @@ import org.finos.legend.engine.persistence.components.relational.api.utils.ApiUt
 import org.finos.legend.engine.persistence.components.relational.api.utils.IngestionUtils;
 import org.finos.legend.engine.persistence.components.relational.exception.BulkLoadException;
 import org.finos.legend.engine.persistence.components.relational.exception.MultiDatasetException;
-import org.finos.legend.engine.persistence.components.relational.sql.TabularData;
+import org.finos.legend.engine.persistence.components.executor.TabularData;
 import org.finos.legend.engine.persistence.components.relational.sqldom.SqlGen;
 import org.finos.legend.engine.persistence.components.relational.transformer.RelationalTransformer;
 import org.finos.legend.engine.persistence.components.transformer.TransformOptions;
@@ -94,6 +93,8 @@ public abstract class RelationalMultiDatasetIngestorAbstract
     public abstract LockInfoDataset lockInfoDataset();
 
     public abstract Optional<BatchErrorDataset> batchErrorDataset();
+
+    public abstract Optional<IngestStageCallBack> ingestStageCallBack();
 
     //-------------------- FLAGS --------------------
 
@@ -190,6 +191,11 @@ public abstract class RelationalMultiDatasetIngestorAbstract
 
     public void create()
     {
+        create(Optional.empty());
+    }
+
+    public void create(Optional<Long> initialBatchId)
+    {
         // 1. Validate initialization has been performed
         validateInitialization();
 
@@ -197,7 +203,7 @@ public abstract class RelationalMultiDatasetIngestorAbstract
         createAllDatasets();
 
         // 3. Initialize the lock which will exist for all stages
-        initializeLock();
+        initializeLock(initialBatchId);
     }
 
     /**
@@ -324,19 +330,16 @@ public abstract class RelationalMultiDatasetIngestorAbstract
                 enrichedDatasets = ApiUtils.enrichAndApplyCase(enrichedDatasets, caseConversion(), false);
 
                 // 4. Add optimization columns if needed
-                enrichedIngestMode = enrichedIngestMode.accept(new IngestModeOptimizationColumnHandler(enrichedDatasets));
+                enrichedIngestMode = enrichedIngestMode.accept(new IngestModeOptimizer(enrichedDatasets, executor, transformer));
 
-                // 5. Add temp datasets
-                enrichedDatasets = enrichedIngestMode.accept(new TempDatasetsEnricher(enrichedDatasets));
-
-                // 6. Use a placeholder for additional metadata
+                // 5. Use a placeholder for additional metadata
                 Map<String, Object> placeholderAdditionalMetadata = new HashMap<>();
                 if (!additionalMetadata().isEmpty())
                 {
                     placeholderAdditionalMetadata = Collections.singletonMap(ADDITIONAL_METADATA_KEY_PATTERN, ADDITIONAL_METADATA_VALUE_PATTERN);
                 }
 
-                // 7. Create the generator
+                // 6. Create the generator
                 RelationalGenerator generator = RelationalGenerator.builder()
                     .ingestMode(enrichedIngestMode)
                     .relationalSink(relationalSink())
@@ -357,7 +360,7 @@ public abstract class RelationalMultiDatasetIngestorAbstract
                     .ingestRunId(ingestStage.getRunId())
                     .build();
 
-                // 8. Create the planner
+                // 7. Create the planner
                 Planner planner = Planners.get(enrichedDatasets, enrichedIngestMode, generator.plannerOptions(), relationalSink().capabilities());
 
                 IngestStageMetadata ingestStageMetadata = IngestStageMetadata.builder()
@@ -424,7 +427,7 @@ public abstract class RelationalMultiDatasetIngestorAbstract
         }
     }
 
-    private void initializeLock()
+    private void initializeLock(Optional<Long> initialBatchId)
     {
         LOGGER.info("Concurrent safety is enabled, Initializing lock");
         Map<String, PlaceholderValue> placeHolderKeyValues = new HashMap<>();
@@ -432,7 +435,7 @@ public abstract class RelationalMultiDatasetIngestorAbstract
         try
         {
             LockInfoUtils lockInfoUtils = new LockInfoUtils(lockInfoDataset());
-            SqlPlan initializeLockSqlPlan = transformer.generatePhysicalPlan(LogicalPlan.of(lockInfoUtils.initializeLockInfoForMultiIngest(Optional.empty(), BatchStartTimestampAbstract.INSTANCE)));
+            SqlPlan initializeLockSqlPlan = transformer.generatePhysicalPlan(LogicalPlan.of(lockInfoUtils.initializeLockInfoForMultiIngest(initialBatchId, BatchStartTimestampAbstract.INSTANCE)));
             executor.executePhysicalPlan(initializeLockSqlPlan, placeHolderKeyValues);
         }
         catch (Exception e)
@@ -450,7 +453,7 @@ public abstract class RelationalMultiDatasetIngestorAbstract
         LockInfoUtils lockInfoUtils = new LockInfoUtils(lockInfoDataset());
         SqlPlan acquireLockSqlPlan = transformer.generatePhysicalPlan(LogicalPlan.of(Collections.singleton(lockInfoUtils.updateLockInfo(BatchStartTimestampAbstract.INSTANCE))));
         executor.executePhysicalPlan(acquireLockSqlPlan, placeHolderKeyValues);
-        return IngestionUtils.getNextBatchIdFromLockTable(lockInfoUtils.getLogicalPlanForNextBatchIdValue(),executor, transformer);
+        return IngestionUtils.getNextBatchIdFromLockTable(lockInfoUtils.getLogicalPlanForNextBatchIdValue(), executor, transformer);
     }
 
     private void updateBachIdInLockTable(long batchId)
@@ -552,6 +555,8 @@ public abstract class RelationalMultiDatasetIngestorAbstract
             RelationalGenerator generator = ingestStageMetadata.relationalGenerator();
             Planner planner = ingestStageMetadata.planner();
 
+            ingestStageCallBack().ifPresent(ingestStageCallBack -> ingestStageCallBack.onStageStart(dataset, batchId, enrichedIngestMode, stageStartInstant));
+
             try
             {
                 // 1. Check if staging dataset is empty
@@ -600,8 +605,10 @@ public abstract class RelationalMultiDatasetIngestorAbstract
                 }
 
                 // 5. Build ingest stage result
-                List<IngestStageResult> mappedResults = ingestorResults.stream().map(this::buildIngestStageResult).collect(Collectors.toList());
+                List<IngestStageResult> mappedResults = Collections.unmodifiableList(ingestorResults.stream().map(this::buildIngestStageResult).collect(Collectors.toList()));
                 ingestStageResults.addAll(mappedResults);
+
+                ingestStageCallBack().ifPresent(ingestStageCallBack -> ingestStageCallBack.onStageSuccess(dataset, batchId, enrichedIngestMode, mappedResults));
             }
             catch (Exception e)
             {

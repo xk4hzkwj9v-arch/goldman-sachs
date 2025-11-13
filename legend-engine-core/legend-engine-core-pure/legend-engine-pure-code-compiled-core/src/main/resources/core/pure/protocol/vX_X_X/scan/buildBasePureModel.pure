@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import meta::pure::router::store::routing::*;
+import meta::core::runtime::*;
 import meta::protocols::*;
 import meta::json::*;
 import meta::pure::store::*;
 import meta::external::store::model::*;
 import meta::pure::milestoning::*;
 import meta::pure::mapping::*;
+import meta::pure::mapping::relation::*;
 import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::*;
 
 Class <<access.private>> meta::protocols::pure::vX_X_X::transformation::fromPureGraph::AllTypes
@@ -27,7 +30,7 @@ Class <<access.private>> meta::protocols::pure::vX_X_X::transformation::fromPure
    measures : Measure[*];
 }
 
-function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildPureModelContextPointer(pointers:meta::protocols::pure::vX_X_X::metamodel::PackageableElementPointer[*], baseVersion:String[1], protocol:Protocol[1]):meta::protocols::pure::vX_X_X::metamodel::PureModelContextPointer[1]
+function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildPureModelContextPointer(pointers:meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer[*], baseVersion:String[1], protocol:Protocol[1]):meta::protocols::pure::vX_X_X::metamodel::PureModelContextPointer[1]
 {
    ^meta::protocols::pure::vX_X_X::metamodel::PureModelContextPointer
    (
@@ -198,19 +201,22 @@ function <<access.protected>> meta::protocols::pure::vX_X_X::transformation::fro
 
 function  meta::protocols::pure::vX_X_X::transformation::fromPureGraph::findTypesFromPureInstanceSetImplementation(p:PureInstanceSetImplementation[1]):Type[*]
 {
-   let srcClass = $p.srcClass->cast(@Class<Any>);
-   $p.class->concatenate($srcClass)
-      ->concatenate($srcClass.constraints->map(c|$c.functionDefinition.expressionSequence->evaluateAndDeactivate()->map(e|$e->scan())))
-      ->concatenate($srcClass.constraints->map(c|$c.messageFunction.expressionSequence->evaluateAndDeactivate()->map(e|$e->scan())))
-      ->concatenate($p.propertyMappings->filter(x | $x->instanceOf(PurePropertyMapping))->cast(@PurePropertyMapping).transform.expressionSequence->evaluateAndDeactivate()->map(e|$e->scan()));
+  if($p.srcClass->isNotEmpty() && $p.srcClass->toOne()->instanceOf(Class),
+    | let srcClass = $p.srcClass->cast(@Class<Any>);
+      $p.class->concatenate($srcClass)
+        ->concatenate($srcClass.constraints->map(c|$c.functionDefinition.expressionSequence->evaluateAndDeactivate()->map(e|$e->scan())))
+        ->concatenate($srcClass.constraints->map(c|$c.messageFunction.expressionSequence->evaluateAndDeactivate()->map(e|$e->scan())))
+        ->concatenate($p.propertyMappings->filter(x | $x->instanceOf(PurePropertyMapping))->cast(@PurePropertyMapping).transform.expressionSequence->evaluateAndDeactivate()->map(e|$e->scan()));,
+    | $p.class->concatenate($p.srcClass);
+  )
 }
 
-function <<access.private>> meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildDomain(found:AllTypes[1], associations:Association[*], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::PackageableElement[*]
+function <<access.private>> meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildDomain(found:AllTypes[1], associations:Association[*], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElement[*]
 {
    buildDomain($found, $associations, {p:Profile[1]|!$p->elementToPath()->startsWith('meta')}, $extensions)
 }
 
-function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildDomain(found:AllTypes[1], associations:Association[*], profileFilter:Function<{Profile[1]->Boolean[1]}>[1], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::PackageableElement[*]
+function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildDomain(found:AllTypes[1], associations:Association[*], profileFilter:Function<{Profile[1]->Boolean[1]}>[1], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElement[*]
 {
    let profiles = $found.classes->map(c | $c.stereotypes.profile->concatenate($c.taggedValues.tag.profile)
                                                                 ->concatenate($c.properties->map(p|$p.stereotypes.profile->concatenate($p.taggedValues.tag.profile)))
@@ -249,7 +255,8 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::extractSt
 {
    $si->match($extensions.serializerExtension('vX_X_X')->cast(@meta::protocols::pure::vX_X_X::extension::SerializerExtension_vX_X_X).scan_buildBasePureModel_extractStores->map(e|$e->eval($m, $extensions))->concatenate([
                ins: OperationSetImplementation[1] | [],
-               p: PureInstanceSetImplementation[1] | []
+               p: PureInstanceSetImplementation[1] | [],
+               r: RelationFunctionInstanceSetImplementation[1] | $si->routeRelationFunctionSetImplementation($m, $extensions)->meta::pure::router::routing::getStoreFromSet($m, $extensions)
             ])->toOneMany()
       );
 }
@@ -318,6 +325,10 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBase
                         ->concatenate($allMappings->map(m|$m->meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::transformMapping($extensions)))
                         ->concatenate($stores->map(store|$store->meta::protocols::pure::vX_X_X::transformation::fromPureGraph::store::transformStore($extensions)))
                         ->concatenate($extensions->map(e|$e.serializerExtension('vX_X_X')->cast(@meta::protocols::pure::vX_X_X::extension::SerializerExtension_vX_X_X).scan_buildBasePureModel_getExtraElementsFromStores->map(z|$z->eval($stores,$extensions))))
+                        ->concatenate($allMappings->map(m|$m.classMappings->map(cm|$cm->match([
+                                                                                                r:RelationFunctionInstanceSetImplementation[1]|$r.relationFunction->cast(@ConcreteFunctionDefinition<Any>)->transformFunction($extensions),
+                                                                                                a:Any[1]|[]
+                                                                                              ]))))
         )
    );
 }
@@ -331,7 +342,7 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBase
    (
       _type = 'data',
       serializer = $protocol,
-      origin = buildPureModelContextPointer($ps->map(p|^meta::protocols::pure::vX_X_X::metamodel::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::PackageableElementType.PACKAGE, path=$p->elementToPath())), $baseVersion, $protocol),
+      origin = buildPureModelContextPointer($ps->map(p|^meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementType.PACKAGE, path=$p->elementToPath())), $baseVersion, $protocol),
       elements = buildDomain($found, $associations, $extensions)
    );
 }
@@ -344,7 +355,7 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBase
    (
       _type = 'data',
       serializer = $protocol,
-      origin = buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::PackageableElementType.STORE, path=$store->elementToPath()), $baseVersion, $protocol),
+      origin = buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementType.STORE, path=$store->elementToPath()), $baseVersion, $protocol),
       elements = $stores
    );
 }
@@ -352,7 +363,7 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBase
 
 function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBasePureModelFromMapping(gm:Mapping[*], extensions:meta::pure::extension::Extension[*]):meta::pure::functions::collection::Pair<meta::pure::functions::collection::List<Store>, meta::protocols::pure::vX_X_X::metamodel::PureModelContextData>[1]
 {
-   let toOrigin = {m:Mapping[1], p:Protocol[1] | buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::PackageableElementType.MAPPING, path=$m->elementToPath()), '-1', $p)};
+   let toOrigin = {m:Mapping[1], p:Protocol[1] | buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementType.MAPPING, path=$m->elementToPath()), '-1', $p)};
    buildBasePureModelFromMapping($gm, $toOrigin, $extensions);
 }
 
@@ -363,7 +374,7 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBase
 function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildBasePureModelFromMappingStr(mappingStr:String[1], extensions:meta::pure::extension::Extension[*]):String[1]
 {
    let gm = $mappingStr->pathToElement()->cast(@Mapping);
-   let toOrigin = {m:Mapping[1], p:Protocol[1] | buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::PackageableElementType.MAPPING, path=$gm->elementToPath()), '-1', $p)};
+   let toOrigin = {m:Mapping[1], p:Protocol[1] | buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementType.MAPPING, path=$gm->elementToPath()), '-1', $p)};
    buildBasePureModelFromMapping($gm, $toOrigin, $extensions).second->toJsonBeta(^JSONSerializationConfig(typeKeyName='__TYPE', includeType=false, fullyQualifiedTypePath=false, serializeQualifiedProperties=false, serializePackageableElementName=false, removePropertiesWithEmptyValues=true));
 }
 
@@ -389,7 +400,7 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::buildPure
    (
       _type = 'data',
       serializer = $protocol,
-      origin = buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::PackageableElementType.CLASS, path=$type->elementToPath()), '-1', $protocol),
+      origin = buildPureModelContextPointer(^meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementType.CLASS, path=$type->elementToPath()), '-1', $protocol),
       elements = buildDomain($found, $associations, $extensions)
    );
 }

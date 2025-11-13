@@ -66,6 +66,7 @@ import org.finos.legend.engine.persistence.components.logicalplan.values.BulkLoa
 import org.finos.legend.engine.persistence.components.logicalplan.values.Case;
 import org.finos.legend.engine.persistence.components.logicalplan.values.DatetimeValue;
 import org.finos.legend.engine.persistence.components.logicalplan.values.DiffBinaryValueOperator;
+import org.finos.legend.engine.persistence.components.logicalplan.values.DistinctFunction;
 import org.finos.legend.engine.persistence.components.logicalplan.values.FieldValue;
 import org.finos.legend.engine.persistence.components.logicalplan.values.FunctionImpl;
 import org.finos.legend.engine.persistence.components.logicalplan.values.HashFunction;
@@ -82,6 +83,7 @@ import org.finos.legend.engine.persistence.components.logicalplan.values.SumBina
 import org.finos.legend.engine.persistence.components.logicalplan.values.TabularValues;
 import org.finos.legend.engine.persistence.components.logicalplan.values.Udf;
 import org.finos.legend.engine.persistence.components.logicalplan.values.WindowFunction;
+import org.finos.legend.engine.persistence.components.logicalplan.values.ApproxCountDistinct;
 import org.finos.legend.engine.persistence.components.optimizer.Optimizer;
 import org.finos.legend.engine.persistence.components.relational.CaseConversion;
 import org.finos.legend.engine.persistence.components.relational.RelationalSink;
@@ -105,6 +107,7 @@ import org.finos.legend.engine.persistence.components.relational.ansi.sql.visito
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.DeleteVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.DerivedDatasetVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.DiffBinaryValueOperatorVisitor;
+import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.DistinctFunctionVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.DistinctQuantifierVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.EqualsVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.ExistsConditionVisitor;
@@ -149,13 +152,13 @@ import org.finos.legend.engine.persistence.components.relational.ansi.sql.visito
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.TruncateVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.UdfVisitor;
 import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.WindowFunctionVisitor;
+import org.finos.legend.engine.persistence.components.relational.ansi.sql.visitors.ApproxCountDistinctVisitor;
 import org.finos.legend.engine.persistence.components.relational.api.DataError;
 import org.finos.legend.engine.persistence.components.relational.api.utils.ApiUtils;
-import org.finos.legend.engine.persistence.components.relational.api.utils.IngestionUtils;
 import org.finos.legend.engine.persistence.components.relational.api.ErrorCategory;
 import org.finos.legend.engine.persistence.components.relational.api.IngestorResult;
 import org.finos.legend.engine.persistence.components.relational.api.RelationalConnection;
-import org.finos.legend.engine.persistence.components.relational.sql.TabularData;
+import org.finos.legend.engine.persistence.components.executor.TabularData;
 import org.finos.legend.engine.persistence.components.relational.sqldom.SqlGen;
 import org.finos.legend.engine.persistence.components.relational.sqldom.utils.SqlGenUtils;
 import org.finos.legend.engine.persistence.components.transformer.LogicalPlanVisitor;
@@ -234,10 +237,12 @@ public class AnsiSqlSink extends RelationalSink
         logicalPlanVisitorByClass.put(NumericalValue.class, new NumericalValueVisitor());
         logicalPlanVisitorByClass.put(ObjectValue.class, new ObjectValueVisitor());
         logicalPlanVisitorByClass.put(Case.class, new CaseVisitor());
+        logicalPlanVisitorByClass.put(DistinctFunction.class, new DistinctFunctionVisitor());
 
         logicalPlanVisitorByClass.put(All.class, new AllVisitor());
         logicalPlanVisitorByClass.put(Pair.class, new PairVisitor());
         logicalPlanVisitorByClass.put(Array.class, new ArrayVisitor());
+        logicalPlanVisitorByClass.put(ApproxCountDistinct.class, new ApproxCountDistinctVisitor());
         logicalPlanVisitorByClass.put(TabularValues.class, new TabularValuesVisitor());
         logicalPlanVisitorByClass.put(StringValue.class, new StringValueVisitor());
         logicalPlanVisitorByClass.put(DatetimeValue.class, new DatetimeValueVisitor());
@@ -391,7 +396,7 @@ public class AnsiSqlSink extends RelationalSink
             List<TabularData> results = executor.executePhysicalPlanAndGetResults(pair.getTwo());
             if (!results.isEmpty())
             {
-                List<Map<String, Object>> resultSets = results.get(0).getData();
+                List<Map<String, Object>> resultSets = results.get(0).data();
                 for (Map<String, Object> row : resultSets)
                 {
                     for (String column : pair.getOne().stream().map(FieldValue::fieldName).collect(Collectors.toSet()))

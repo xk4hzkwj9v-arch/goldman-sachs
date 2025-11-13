@@ -17,10 +17,13 @@ import meta::relational::tests::csv::mapping::*;
 import meta::flatten::metamodel::*;
 import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::modelToModel::*;
 import meta::pure::mapping::xStore::*;
+import meta::pure::mapping::relation::*;
 import meta::external::store::model::*;
 import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::*;
+import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::domain::*;
 import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::csv::*;
 import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::*;
+import meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::relation::*;
 import meta::pure::mapping::*;
 
 function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::transformMapping(mapping:Mapping[1], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::mapping::Mapping[1]
@@ -68,7 +71,8 @@ function <<access.public>> meta::protocols::pure::vX_X_X::transformation::fromPu
    $si->match($extensions.serializerExtension('vX_X_X')->cast(@meta::protocols::pure::vX_X_X::extension::SerializerExtension_vX_X_X).transfers_mapping_transformSetImplementation->map(f|$f->eval($mapping))->concatenate(
               $extensions.serializerExtension('vX_X_X')->cast(@meta::protocols::pure::vX_X_X::extension::SerializerExtension_vX_X_X).transfers_mapping_transformSetImplementation2->map(f|$f->eval($mapping, $extensions)))->concatenate([
       o:OperationSetImplementation[1]| $o->transformOperationSetImplementation($mapping,$extensions),
-      p:PureInstanceSetImplementation[1]| $p->transformPureInstanceSetImplementation($mapping, $extensions)
+      p:PureInstanceSetImplementation[1]| $p->transformPureInstanceSetImplementation($mapping, $extensions),
+      r:RelationFunctionInstanceSetImplementation[1]| $r->meta::protocols::pure::vX_X_X::transformation::fromPureGraph::store::relational::transformRelationFunctionInstanceSetImplementation($mapping, $extensions)
       ])->toOneMany()
    );
 }
@@ -178,13 +182,28 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::
    );
 }
 
+function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::store::relational::transformRelationFunctionInstanceSetImplementation(r:RelationFunctionInstanceSetImplementation[1], mapping:Mapping[1], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::mapping::relation::RelationFunctionClassMapping[1]
+{
+   ^meta::protocols::pure::vX_X_X::metamodel::mapping::relation::RelationFunctionClassMapping
+   (
+      id = $r.id,
+      _type = 'relation',
+      class = $r.class->elementToPath(),
+      root = $r.root,
+      extendsClassMappingId = $r.superSetImplementationId,
+      mappingClass = $r.mappingClass->map(mc|$mc->transformMappingClass($mapping, $extensions)),
+      propertyMappings = $r.propertyMappings->map(pm|$pm->transformRelationFunctionPropertyMapping($mapping, $extensions)),
+      relationFunction = ^meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementPointer(type=meta::protocols::pure::vX_X_X::metamodel::m3::PackageableElementType.FUNCTION, path=$r.relationFunction->elementToPath())
+   );
+}
+
 function <<access.public>> meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::modelToModel::transformPropertyMapping(pm:PropertyMapping[1], mapping : Mapping[1], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::mapping::PropertyMapping[1]
 {
    $pm->match([p:PurePropertyMapping[1]| ^meta::protocols::pure::vX_X_X::metamodel::mapping::modelToModel::PurePropertyMapping
                                             (
                                                _type = 'purePropertyMapping',
                                                explodeProperty = $p.explodeProperty,
-                                               property = ^meta::protocols::pure::vX_X_X::metamodel::domain::PropertyPtr(class=$pm.property->genericType().typeArguments->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
+                                               property = ^meta::protocols::pure::vX_X_X::metamodel::m3::function::property::PropertyPtr(class=$pm.property->genericType().typeArguments->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
                                                source = $p.sourceSetImplementationId,
                                                target = $p.targetSetImplementationId,
                                                enumMappingId = $p.transformer->cast(@EnumerationMapping<Any>).name,
@@ -201,7 +220,7 @@ function <<access.public>> meta::protocols::pure::vX_X_X::transformation::fromPu
                a:meta::pure::mapping::aggregationAware::AggregationAwarePropertyMapping[1]| ^meta::protocols::pure::vX_X_X::metamodel::mapping::modelToModel::AggregationAwarePropertyMapping
                                                       (
                                                          _type = 'AggregationAwarePropertyMapping',
-                                                         property = ^meta::protocols::pure::vX_X_X::metamodel::domain::PropertyPtr(class=$a.property->genericType().typeArguments->at(0).rawType->toOne()->elementToPath(), property=$a.property.name->toOne()),
+                                                         property = ^meta::protocols::pure::vX_X_X::metamodel::m3::function::property::PropertyPtr(class=$a.property->genericType().typeArguments->at(0).rawType->toOne()->elementToPath(), property=$a.property.name->toOne()),
                                                          source = $a.sourceSetImplementationId,
                                                          target = $a.targetSetImplementationId
                                              )
@@ -214,7 +233,7 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::
       ^meta::protocols::pure::vX_X_X::metamodel::mapping::xStore::XStorePropertyMapping
        (
           _type = 'xStorePropertyMapping',
-          property = ^meta::protocols::pure::vX_X_X::metamodel::domain::PropertyPtr(class=$pm.property->genericType().typeArguments->filter(l| $l->isNotEmpty())->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
+          property = ^meta::protocols::pure::vX_X_X::metamodel::m3::function::property::PropertyPtr(class=$pm.property->genericType().typeArguments->filter(l| $l->isNotEmpty())->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
           source = $p.sourceSetImplementationId,
           target = $p.targetSetImplementationId,
           crossExpression = meta::protocols::pure::vX_X_X::transformation::fromPureGraph::transformLambda($p.crossExpression, $extensions)
@@ -228,10 +247,34 @@ function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::
       ^meta::protocols::pure::vX_X_X::metamodel::mapping::xStore::XStorePropertyMapping
        (
           _type = 'xStorePropertyMapping',
-          property = ^meta::protocols::pure::vX_X_X::metamodel::domain::PropertyPtr(class=$pm.property->genericType().typeArguments->filter(l| $l->isNotEmpty())->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
+          property = ^meta::protocols::pure::vX_X_X::metamodel::m3::function::property::PropertyPtr(class=$pm.property->genericType().typeArguments->filter(l| $l->isNotEmpty())->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
           source = $p.sourceSetImplementationId,
           target = $p.targetSetImplementationId,
           crossExpression = meta::protocols::pure::vX_X_X::transformation::fromPureGraph::transformLambda($p.crossExpression, $extensions)
        )
    ]);
 }
+
+function meta::protocols::pure::vX_X_X::transformation::fromPureGraph::mapping::relation::transformRelationFunctionPropertyMapping(pm:PropertyMapping[1], mapping : Mapping[1], extensions:meta::pure::extension::Extension[*]):meta::protocols::pure::vX_X_X::metamodel::mapping::relation::RelationFunctionPropertyMapping[1]
+{
+   $pm->match([r:meta::pure::mapping::relation::RelationFunctionPropertyMapping[1]|
+      ^meta::protocols::pure::vX_X_X::metamodel::mapping::relation::RelationFunctionPropertyMapping
+       (
+          _type = 'relationFunctionPropertyMapping',
+          property = ^meta::protocols::pure::vX_X_X::metamodel::m3::function::property::PropertyPtr(class=$pm.property->genericType().typeArguments->at(0).rawType->toOne()->elementToPath(), property=$pm.property.name->toOne()),
+          column = $r.column.name->toOne(),
+          source = $r.sourceSetImplementationId,
+          target = $r.targetSetImplementationId,
+          localMappingProperty = if ($r.localMappingProperty->isNotEmpty() && $r.localMappingProperty->toOne(),
+                                    | ^meta::protocols::pure::vX_X_X::metamodel::mapping::LocalMappingPropertyInfo
+                                      (
+                                          type = $r.localMappingPropertyType->toOne()->elementToPath(),
+                                          multiplicity = $r.localMappingPropertyMultiplicity->toOne()->meta::protocols::pure::vX_X_X::transformation::fromPureGraph::domain::transformMultiplicity()
+                                      ),
+                                    | []
+                                )
+       )
+   ]);
+}
+
+

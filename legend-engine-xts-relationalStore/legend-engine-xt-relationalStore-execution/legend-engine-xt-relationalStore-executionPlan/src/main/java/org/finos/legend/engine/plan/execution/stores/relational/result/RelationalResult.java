@@ -19,12 +19,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.opentracing.Span;
 
 import java.sql.Connection;
+import java.sql.JDBCType;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -47,11 +49,7 @@ import org.finos.legend.engine.plan.dependencies.store.relational.IRelationalRes
 import org.finos.legend.engine.plan.execution.nodes.helpers.ExecutionNodeClassResultHelper;
 import org.finos.legend.engine.plan.execution.nodes.helpers.ExecutionNodePartialClassResultHelper;
 import org.finos.legend.engine.plan.execution.nodes.helpers.ExecutionNodeTDSResultHelper;
-import org.finos.legend.engine.plan.execution.result.ErrorResult;
-import org.finos.legend.engine.plan.execution.result.ExecutionActivity;
-import org.finos.legend.engine.plan.execution.result.Result;
-import org.finos.legend.engine.plan.execution.result.ResultVisitor;
-import org.finos.legend.engine.plan.execution.result.StreamingResult;
+import org.finos.legend.engine.plan.execution.result.*;
 import org.finos.legend.engine.plan.execution.result.builder.Builder;
 import org.finos.legend.engine.plan.execution.result.builder._class.ClassBuilder;
 import org.finos.legend.engine.plan.execution.result.builder._class.ClassMappingInfo;
@@ -68,6 +66,7 @@ import org.finos.legend.engine.plan.execution.stores.StoreExecutable;
 import org.finos.legend.engine.plan.execution.stores.StoreExecutableManager;
 import org.finos.legend.engine.plan.execution.stores.relational.activity.RelationalExecutionActivity;
 import org.finos.legend.engine.plan.execution.stores.relational.connection.driver.DatabaseManager;
+import org.finos.legend.engine.plan.execution.stores.relational.connection.driver.commands.Column;
 import org.finos.legend.engine.plan.execution.stores.relational.result.builder.relation.RelationBuilder;
 import org.finos.legend.engine.plan.execution.stores.relational.serialization.RelationalResultToCSVSerializer;
 import org.finos.legend.engine.plan.execution.stores.relational.serialization.RelationalResultToCSVSerializerWithTransformersApplied;
@@ -77,13 +76,14 @@ import org.finos.legend.engine.plan.execution.stores.relational.serialization.Re
 import org.finos.legend.engine.protocol.pure.v1.model.executionPlan.nodes.ExecutionNode;
 import org.finos.legend.engine.protocol.pure.v1.model.executionPlan.nodes.RelationalExecutionNode;
 import org.finos.legend.engine.protocol.pure.v1.model.executionPlan.nodes.RelationalInstantiationExecutionNode;
+import org.finos.legend.engine.protocol.pure.v1.model.executionPlan.nodes.SQLExecutionNode;
 import org.finos.legend.engine.protocol.pure.v1.model.executionPlan.result.TDSColumn;
+import org.finos.legend.engine.protocol.pure.v1.model.executionPlan.result.TDSResultType;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.DatabaseConnection;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.DatabaseType;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.result.SQLResultColumn;
 import org.finos.legend.engine.shared.core.api.request.RequestContext;
 import org.finos.legend.engine.shared.core.identity.Identity;
-import org.finos.legend.engine.shared.core.identity.factory.*;
 import org.finos.legend.engine.shared.core.operational.logs.LogInfo;
 import org.finos.legend.engine.shared.core.operational.logs.LoggingEventType;
 import org.slf4j.Logger;
@@ -234,6 +234,22 @@ public class RelationalResult extends StreamingResult implements IRelationalResu
         boolean isDatabaseIdentifiersCaseSensitive = databaseConnection.accept(new DatabaseIdentifiersCaseSensitiveVisitor());
         if (ExecutionNodeTDSResultHelper.isResultTDS(node))
         {
+            // dynamically update the TDS result columns
+            if (!node.executionNodes.isEmpty() && node.executionNodes.get(0) instanceof SQLExecutionNode)
+            {
+                TDSResultType tdsResultType = (TDSResultType) node.resultType;
+                SQLExecutionNode sqlExecutionNode = (SQLExecutionNode) node.executionNodes.get(0);
+                if (sqlExecutionNode.isResultColumnsDynamic != null && sqlExecutionNode.isResultColumnsDynamic)
+                {
+                    tdsResultType.tdsColumns = Lists.mutable.empty();
+                    for (int columnIndex = 1; columnIndex <= this.columnCount; columnIndex++)
+                    {
+                        TDSColumn c = new TDSColumn(this.resultColumns.get(columnIndex - 1).label, this.resultColumns.get(columnIndex - 1).labelTypePair().getTwo());
+                        tdsResultType.tdsColumns.add(c);
+                    }
+                }
+            }
+
             List<TransformerInput<Integer>> transformerInputs = Lists.mutable.empty();
             for (int columnIndex = 1; columnIndex <= this.columnCount; columnIndex++)
             {
@@ -584,7 +600,7 @@ public class RelationalResult extends StreamingResult implements IRelationalResu
         }
         catch (SQLException e)
         {
-            return new ErrorResult(-1, "Error realizing the relational result in memory : " + e.getMessage());
+            throw new RuntimeException("Failed to realize in memory", e);
         }
     }
 
@@ -679,6 +695,28 @@ public class RelationalResult extends StreamingResult implements IRelationalResu
         catch (Exception e)
         {
             LOGGER.error(new LogInfo(Identity.getAnonymousIdentity().getName(), LoggingEventType.EXECUTABLE_CANCELLATION_ERROR, "Unable to cancel  RelationalResult  for session " + RequestContext.getSessionID(this.requestContext) + " " + e.getMessage()).toString());
+        }
+    }
+
+    public List<Column> getResultSetColumns()
+    {
+        try
+        {
+            List<Column> columns = new ArrayList<>(this.resultSetMetaData.getColumnCount());
+            Function<String, String> unquote = s -> s.startsWith("\"") && s.endsWith("\"") ? s.substring(1, s.length() - 1) : s;
+            for (int i = 1; i <= this.resultSetMetaData.getColumnCount(); i++)
+            {
+                String columnType = JDBCType.valueOf(this.resultSetMetaData.getColumnType(i)).getName();
+                String updatedColumnType = columnType.equals("TIMESTAMP_WITH_TIMEZONE") ? "TIMESTAMP WITH TIME ZONE" :
+                        columnType.equals("TIME_WITH_TIMEZONE") ? "TIME WITH TIME ZONE" : columnType;
+                columns.add(new Column(unquote.valueOf(this.resultSetMetaData.getColumnLabel(i)), updatedColumnType));
+            }
+            return columns;
+        }
+        catch (SQLException e)
+        {
+            this.close();
+            throw new RuntimeException(e);
         }
     }
 }

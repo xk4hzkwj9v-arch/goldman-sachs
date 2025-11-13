@@ -16,12 +16,18 @@ package org.finos.legend.pure.runtime.java.extension.external.relation.interpret
 
 import org.eclipse.collections.api.list.ListIterable;
 import org.eclipse.collections.api.map.MutableMap;
+import org.eclipse.collections.api.stack.MutableStack;
 import org.eclipse.collections.impl.tuple.Tuples;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.Function;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relation.Column;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.generics.GenericType;
 import org.finos.legend.pure.m3.navigation.Instance;
 import org.finos.legend.pure.m3.navigation.M3Paths;
 import org.finos.legend.pure.m3.navigation.ProcessorSupport;
+import org.finos.legend.pure.m3.navigation.relation._Column;
+import org.finos.legend.pure.m3.navigation.type.Type;
 import org.finos.legend.pure.m4.coreinstance.CoreInstance;
+import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.AsOfJoin;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Columns;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Concatenate;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.CumulativeDistribution;
@@ -39,6 +45,7 @@ import org.finos.legend.pure.runtime.java.extension.external.relation.interprete
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Limit;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Map;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.PercentRank;
+import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Pivot;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Project;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Rank;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Rename;
@@ -48,6 +55,7 @@ import org.finos.legend.pure.runtime.java.extension.external.relation.interprete
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Size;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Nth;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Sort;
+import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.Write;
 import org.finos.legend.pure.runtime.java.extension.external.relation.interpreted.natives.shared.TDSWithCursorCoreInstance;
 import org.finos.legend.pure.runtime.java.interpreted.ExecutionSupport;
 import org.finos.legend.pure.runtime.java.interpreted.FunctionExecutionInterpreted;
@@ -55,6 +63,7 @@ import org.finos.legend.pure.runtime.java.interpreted.VariableContext;
 import org.finos.legend.pure.runtime.java.interpreted.extension.BaseInterpretedExtension;
 import org.finos.legend.pure.runtime.java.interpreted.extension.InterpretedExtension;
 import org.finos.legend.pure.runtime.java.interpreted.natives.InstantiationContext;
+import org.finos.legend.pure.runtime.java.interpreted.natives.essentials.lang.cast.Cast;
 import org.finos.legend.pure.runtime.java.interpreted.profiler.Profiler;
 
 import java.util.Stack;
@@ -91,17 +100,24 @@ public class RelationExtensionInterpreted extends BaseInterpretedExtension
                 Tuples.pair("groupBy_Relation_1__ColSpec_1__AggColSpec_1__Relation_1_", GroupBy::new),
                 Tuples.pair("groupBy_Relation_1__ColSpec_1__AggColSpecArray_1__Relation_1_", GroupBy::new),
                 Tuples.pair("groupBy_Relation_1__ColSpecArray_1__AggColSpecArray_1__Relation_1_", GroupBy::new),
+                Tuples.pair("pivot_Relation_1__ColSpecArray_1__AggColSpecArray_1__Relation_1_", Pivot::new),
+                Tuples.pair("pivot_Relation_1__ColSpecArray_1__AggColSpec_1__Relation_1_", Pivot::new),
+                Tuples.pair("pivot_Relation_1__ColSpec_1__AggColSpecArray_1__Relation_1_", Pivot::new),
+                Tuples.pair("pivot_Relation_1__ColSpec_1__AggColSpec_1__Relation_1_", Pivot::new),
                 Tuples.pair("project_C_MANY__FuncColSpecArray_1__Relation_1_", Project::new),
                 Tuples.pair("columns_Relation_1__Column_MANY_", Columns::new),
                 Tuples.pair("select_Relation_1__Relation_1_", Select::new),
                 Tuples.pair("select_Relation_1__ColSpec_1__Relation_1_", Select::new),
                 Tuples.pair("select_Relation_1__ColSpecArray_1__Relation_1_", Select::new),
                 Tuples.pair("rowNumber_Relation_1__T_1__Integer_1_", RowNumber::new),
-                Tuples.pair("rank_Relation_1___Window_1__T_1__Integer_1_",Rank::new),
+                Tuples.pair("rank_Relation_1___Window_1__T_1__Integer_1_", Rank::new),
                 Tuples.pair("percentRank_Relation_1___Window_1__T_1__Float_1_", PercentRank::new),
                 Tuples.pair("denseRank_Relation_1___Window_1__T_1__Integer_1_", DenseRank::new),
                 Tuples.pair("ntile_Relation_1__T_1__Integer_1__Integer_1_", NTile::new),
-                Tuples.pair("cumulativeDistribution_Relation_1___Window_1__T_1__Float_1_", CumulativeDistribution::new)
+                Tuples.pair("cumulativeDistribution_Relation_1___Window_1__T_1__Float_1_", CumulativeDistribution::new),
+                Tuples.pair("asOfJoin_Relation_1__Relation_1__Function_1__Function_1__Relation_1_", AsOfJoin::new),
+                Tuples.pair("asOfJoin_Relation_1__Relation_1__Function_1__Relation_1_", AsOfJoin::new),
+                Tuples.pair("write_Relation_1__RelationElementAccessor_1__Integer_1_", Write::new)
         );
     }
 
@@ -111,10 +127,16 @@ public class RelationExtensionInterpreted extends BaseInterpretedExtension
     }
 
     @Override
-    public CoreInstance getExtraFunctionExecution(Function<?> function, ListIterable<? extends CoreInstance> params, Stack<MutableMap<String, CoreInstance>> resolvedTypeParameters, Stack<MutableMap<String, CoreInstance>> resolvedMultiplicityParameters, VariableContext variableContext, CoreInstance functionExpressionToUseInStack, Profiler profiler, InstantiationContext instantiationContext, ExecutionSupport executionSupport, ProcessorSupport processorSupport, FunctionExecutionInterpreted interpreted)
+    public CoreInstance getExtraFunctionExecution(Function<?> function, ListIterable<? extends CoreInstance> params, Stack<MutableMap<String, CoreInstance>> resolvedTypeParameters, Stack<MutableMap<String, CoreInstance>> resolvedMultiplicityParameters, VariableContext variableContext, MutableStack<CoreInstance> functionExpressionCallStack, Profiler profiler, InstantiationContext instantiationContext, ExecutionSupport executionSupport, ProcessorSupport processorSupport, FunctionExecutionInterpreted interpreted)
     {
         if (Instance.instanceOf(function, M3Paths.Column, processorSupport))
         {
+            CoreInstance value = ((TDSWithCursorCoreInstance) params.get(0).getValueForMetaPropertyToOne("values")).getValue(function._name());
+            GenericType colType = _Column.getColumnType((Column<?, ?>) function);
+            if (Type.isExtendedPrimitiveType(colType._rawType(), processorSupport))
+            {
+                Cast.evaluateConstraints(value, colType, interpreted, instantiationContext, functionExpressionCallStack, functionExpressionCallStack.isEmpty() ? null : functionExpressionCallStack.peek().getSourceInformation(), executionSupport, processorSupport);
+            }
             return ((TDSWithCursorCoreInstance) params.get(0).getValueForMetaPropertyToOne("values")).getValue(function._name());
         }
         return null;

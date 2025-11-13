@@ -107,6 +107,7 @@ import org.finos.legend.pure.generated.Root_meta_relational_metamodel_relation_B
 import org.finos.legend.pure.generated.Root_meta_relational_metamodel_relation_BusinessSnapshotMilestoning_Impl;
 import org.finos.legend.pure.generated.Root_meta_relational_metamodel_relation_ProcessingMilestoning_Impl;
 import org.finos.legend.pure.generated.Root_meta_relational_metamodel_relation_Table_Impl;
+import org.finos.legend.pure.generated.Root_meta_relational_metamodel_relation_TabularFunction_Impl;
 import org.finos.legend.pure.generated.Root_meta_relational_metamodel_relation_View_Impl;
 import org.finos.legend.pure.generated.core_pure_model_modelUnit;
 import org.finos.legend.pure.m2.relational.M2RelationalPaths;
@@ -157,6 +158,7 @@ import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.ProcessingMilestoning;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.Relation;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.Table;
+import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.TabularFunction;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.View;
 import org.finos.legend.pure.m3.navigation.M3Paths;
 import org.finos.legend.pure.m3.navigation.PackageableElement.PackageableElement;
@@ -271,8 +273,13 @@ public class HelperRelationalBuilder
 
     public static Schema getSchema(Database db, final String _schema)
     {
+        return getSchema(db, _schema, SourceInformation.getUnknownSourceInformation());
+    }
+
+    public static Schema getSchema(Database db, final String _schema, SourceInformation sourceInformation)
+    {
         Schema s = db._schemas().detect(schema -> _schema.equals(schema.getName()));
-        Assert.assertTrue(s != null, () -> "Can't find schema '" + _schema + "' in database '" + db.getName() + "'");
+        Assert.assertTrue(s != null, () -> "Can't find schema '" + _schema + "' in database '" + db.getName() + "'", sourceInformation, EngineErrorType.COMPILATION);
         return s;
     }
 
@@ -320,6 +327,10 @@ public class HelperRelationalBuilder
                 if (table == null)
                 {
                     table = schema._views().detect(v -> tableName.equals(v._name()));
+                }
+                if (table == null)
+                {
+                    table = schema._tabularFunctions().detect(tf -> tableName.equals(tf._name()));
                 }
                 if (table != null)
                 {
@@ -379,7 +390,7 @@ public class HelperRelationalBuilder
         return tables;
     }
 
-    private static boolean schemaExists(Database database, String schemaName)
+    public static boolean schemaExists(Database database, String schemaName)
     {
         return DEFAULT_SCHEMA_NAME.equals(schemaName) || schemaExists(Sets.mutable.empty(), database, schemaName);
     }
@@ -409,7 +420,8 @@ public class HelperRelationalBuilder
     {
         Schema schema = new Root_meta_relational_metamodel_Schema_Impl(srcSchema.name, SourceInformationHelper.toM3SourceInformation(srcSchema.sourceInformation), context.pureModel.getClass("meta::relational::metamodel::Schema"))._name(srcSchema.name);
         RichIterable<Table> tables = ListIterate.collect(srcSchema.tables, _table -> processDatabaseTable(_table, context, schema));
-        return schema._tables(tables)._database(database);
+        RichIterable<TabularFunction> functions = ListIterate.collect(srcSchema.tabularFunctions, _function -> processDatabaseFunction(_function, context, schema));
+        return schema._tables(tables)._tabularFunctions(functions)._database(database);
     }
 
     public static Schema processDatabaseSchemaViewsFirstPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Schema srcSchema, CompileContext context, Database database)
@@ -454,9 +466,16 @@ public class HelperRelationalBuilder
         return table._columns(columns)._primaryKey(pk)._schema(schema)._milestoning(milestoning);
     }
 
+    public static TabularFunction processDatabaseFunction(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.TabularFunction srcFunction, CompileContext context, Schema schema)
+    {
+        TabularFunction tabularFunction = new Root_meta_relational_metamodel_relation_TabularFunction_Impl(srcFunction.name, SourceInformationHelper.toM3SourceInformation(srcFunction.sourceInformation), context.pureModel.getClass("meta::relational::metamodel::relation::TabularFunction"))._name(srcFunction.name);
+        MutableList<Column> columns = ListIterate.collect(srcFunction.columns, column -> new Root_meta_relational_metamodel_Column_Impl(column.name, SourceInformationHelper.toM3SourceInformation(column.sourceInformation), context.pureModel.getClass("meta::relational::metamodel::Column"))._name(column.name)._name(column.name)._nullable(column.nullable)._type(transformDatabaseDataType(column.type, context))._owner(tabularFunction));
+        return tabularFunction._columns(columns)._schema(schema);
+    }
+
     public static View processDatabaseViewFirstPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.View srcView, CompileContext context, Schema schema)
     {
-        View view = new Root_meta_relational_metamodel_relation_View_Impl(srcView.name, SourceInformationHelper.toM3SourceInformation(srcView.sourceInformation), null)._name(srcView.name);
+        View view = new Root_meta_relational_metamodel_relation_View_Impl(srcView.name, SourceInformationHelper.toM3SourceInformation(srcView.sourceInformation), context.pureModel.getClass("meta::relational::metamodel::relation::View"))._name(srcView.name);
         MutableList<Column> columns = ListIterate.collect(srcView.columnMappings, columnMapping -> new Root_meta_relational_metamodel_Column_Impl(columnMapping.name, SourceInformationHelper.toM3SourceInformation(columnMapping.sourceInformation), context.pureModel.getClass("meta::relational::metamodel::Column"))._name(columnMapping.name)._type(new Root_meta_relational_metamodel_datatype_Varchar_Impl("", null, context.pureModel.getClass("meta::relational::metamodel::datatype::Varchar")))._owner(view));
         RichIterable<Column> pk = ListIterate.collect(srcView.primaryKey, s -> columns.select(column -> s.equals(column._name())).getFirst());
         return view._columns(columns)._primaryKey(pk)._schema(schema);
@@ -606,14 +625,20 @@ public class HelperRelationalBuilder
         return results;
     }
 
-    public static org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.join.Join processDatabaseJoin(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Join srcJoin, CompileContext context, Database database)
+    public static org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.join.Join processDatabaseJoinFirstPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Join srcJoin, CompileContext context, Database database)
     {
+        return new Root_meta_relational_metamodel_join_Join_Impl(srcJoin.name, SourceInformationHelper.toM3SourceInformation(srcJoin.sourceInformation), context.pureModel.getClass(M2RelationalPaths.Join))
+                ._name(srcJoin.name)
+                ._database(database);
+    }
+
+    public static void processDatabaseJoinSecondPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Join srcJoin, CompileContext context, Database database, int index)
+    {
+        Join join = database._joins().toList().get(index);
         MutableMap<String, TableAlias> aliasMap = MapAdapter.adapt(new LinkedHashMap<>());
         MutableList<org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.TableAliasColumn> selfJoinTargets = Lists.mutable.empty();
         Operation op = (Operation) processRelationalOperationElement(srcJoin.operation, context, aliasMap, selfJoinTargets);
         MutableList<TableAlias> aliases = Lists.mutable.withAll(aliasMap.values());
-        Join join = new Root_meta_relational_metamodel_join_Join_Impl(srcJoin.name, SourceInformationHelper.toM3SourceInformation(srcJoin.sourceInformation), context.pureModel.getClass(M2RelationalPaths.Join))
-                ._name(srcJoin.name);
         if (aliases.size() == 2)
         {
             join._target(aliases.select(tableAlias -> tableAlias._name().equals(srcJoin.target)).getLast());
@@ -672,22 +697,23 @@ public class HelperRelationalBuilder
                                 ._first(aliases.get(1))
                                 ._second(aliases.get(0))
                       )
-                )._database(database)
-                ._operation(op);
-        return join;
+                )._operation(op);
     }
 
-    public static Filter processDatabaseFilter(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Filter srcFilter, CompileContext context, Database database)
+    public static Filter processDatabaseFilterFirstPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Filter srcFilter, CompileContext context, Database database)
     {
         org.finos.legend.pure.m4.coreinstance.SourceInformation m3SourceInformation = SourceInformationHelper.toM3SourceInformation(srcFilter.sourceInformation);
+        Filter filter = "multigrain".equals(srcFilter._type) ? new Root_meta_relational_metamodel_MultiGrainFilter_Impl(srcFilter.name, m3SourceInformation, context.pureModel.getClass("meta::relational::metamodel::MultiGrainFilter")) : new Root_meta_relational_metamodel_Filter_Impl(srcFilter.name, m3SourceInformation, context.pureModel.getClass("meta::relational::metamodel::Filter"));
+        return filter._name(srcFilter.name)
+                ._database(database);
+    }
+
+    public static void processDatabaseFilterSecondPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Filter srcFilter, CompileContext context, Database database, int index)
+    {
+        Filter filter = database._filters().toList().get(index);
         MutableMap<String, TableAlias> aliasMap = Maps.mutable.empty();
         Operation op = (Operation) processRelationalOperationElement(srcFilter.operation, context, aliasMap, Lists.mutable.empty());
-        Filter filter = "multigrain".equals(srcFilter._type) ? new Root_meta_relational_metamodel_MultiGrainFilter_Impl(srcFilter.name, m3SourceInformation, null) : new Root_meta_relational_metamodel_Filter_Impl(srcFilter.name, m3SourceInformation, null);
-        filter
-                ._name(srcFilter.name)
-                ._database(database)
-                ._operation(op);
-        return filter;
+        filter._operation(op);
     }
 
     private static org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.datatype.DataType transformDatabaseDataType(DataType dataType, CompileContext context)
@@ -986,7 +1012,7 @@ public class HelperRelationalBuilder
         {
             return processOtherwiseEmbeddedRelationalPropertyMapping((OtherwiseEmbeddedRelationalPropertyMapping) propertyMapping, context, immediateParent, topParent, embeddedRelationalPropertyMappings, allEnumerationMappings, aliasMap);
         }
-        EmbeddedRelationalInstanceSetImplementation rpm = new Root_meta_relational_mapping_EmbeddedRelationalInstanceSetImplementation_Impl(propertyMapping.id, SourceInformationHelper.toM3SourceInformation(propertyMapping.sourceInformation), null);
+        EmbeddedRelationalInstanceSetImplementation rpm = new Root_meta_relational_mapping_EmbeddedRelationalInstanceSetImplementation_Impl(propertyMapping.id, SourceInformationHelper.toM3SourceInformation(propertyMapping.sourceInformation), context.pureModel.getClass("meta::relational::mapping::EmbeddedRelationalInstanceSetImplementation"));
         return processEmbeddedRelationalPropertyMapping(propertyMapping, rpm, context, immediateParent, (RootRelationalInstanceSetImplementation) topParent, embeddedRelationalPropertyMappings, allEnumerationMappings, aliasMap);
     }
 
@@ -1462,7 +1488,7 @@ public class HelperRelationalBuilder
 
         if (propertyMapping.target == null && property._genericType()._rawType() instanceof Class)
         {
-            return HelperModelBuilder.getElementFullPath((org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement) property._genericType()._rawType(), "_", context.pureModel.getExecutionSupport());
+            return HelperModelBuilder.getTypeFullPath(property._genericType()._rawType(), "_", context.pureModel.getExecutionSupport());
         }
         return HelperMappingBuilder.getPropertyMappingTargetId(propertyMapping);
     }
@@ -1484,7 +1510,7 @@ public class HelperRelationalBuilder
         if ((parent._id() == null) && (owner instanceof Association))
         {
             Property<?, ?> prop = ((Class<?>) property._genericType()._rawType())._propertiesFromAssociations().detect(p -> owner.equals(p._owner()));
-            return HelperModelBuilder.getElementFullPath((org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement) prop._genericType()._rawType(), "_", context.pureModel.getExecutionSupport());
+            return HelperModelBuilder.getTypeFullPath(prop._genericType()._rawType(), "_", context.pureModel.getExecutionSupport());
         }
         return parent._id();
     }

@@ -14,6 +14,7 @@
 
 import meta::external::store::elasticsearch::executionTest::testCase::tds::schema::*;
 import meta::pure::test::*;
+import meta::pure::metamodel::testable::*;
 import meta::pure::extension::*;
 import meta::external::store::elasticsearch::executionTest::test::*;
 
@@ -41,7 +42,7 @@ function meta::external::store::elasticsearch::executionTest::testCase::tds::sch
 {
   let toCompile = $config.model->replace('%_url_%', 'http://localhost:1') + '\n\n' + 
   '###Pure \n\n ' + 
-  'function test::tdsSchema::func():FunctionDefinition[1] ' + 
+  'function test::tdsSchema::func():FunctionDefinition<Any>[1] ' + 
   '{\n' + 
       $code + 
   '}';

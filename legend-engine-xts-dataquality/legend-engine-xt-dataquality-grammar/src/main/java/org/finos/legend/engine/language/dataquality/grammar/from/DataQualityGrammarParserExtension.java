@@ -27,7 +27,7 @@ import org.finos.legend.engine.language.pure.grammar.from.antlr4.DataQualityLexe
 import org.finos.legend.engine.language.pure.grammar.from.antlr4.DataQualityParserGrammar;
 import org.finos.legend.engine.language.pure.grammar.from.extension.PureGrammarParserExtension;
 import org.finos.legend.engine.language.pure.grammar.from.extension.SectionParser;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.section.DefaultCodeSection;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.section.Section;
 
@@ -56,7 +56,7 @@ public class DataQualityGrammarParserExtension implements PureGrammarParserExten
         section.parserName = sectionSourceCode.sectionType;
         section.sourceInformation = parserInfo.sourceInformation;
 
-        DataQualityTreeWalker walker = new DataQualityTreeWalker(parserInfo.input, parserInfo.walkerSourceInformation, elementConsumer, section);
+        DataQualityTreeWalker walker = new DataQualityTreeWalker(parserInfo.input, parserInfo.walkerSourceInformation, elementConsumer, section, context);
         walker.visit((DataQualityParserGrammar.DefinitionContext) parserInfo.rootContext);
 
         return section;

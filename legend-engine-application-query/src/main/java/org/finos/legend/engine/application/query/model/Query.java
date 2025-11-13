@@ -15,8 +15,8 @@
 package org.finos.legend.engine.application.query.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.StereotypePtr;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.TaggedValue;
+import org.finos.legend.engine.protocol.pure.m3.extension.StereotypePtr;
+import org.finos.legend.engine.protocol.pure.m3.extension.TaggedValue;
 
 import java.util.List;
 import java.util.Map;
@@ -46,7 +46,8 @@ public class Query
 
     public List<QueryParameterValue> defaultParameterValues;
 
-    // We make it clear that we only allow a single owner
+    // TODO: this is a very simple ownership mechanism
+    // where we only allow a single owner
     public String owner;
 
     public Map<String, ?> gridConfig;

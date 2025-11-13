@@ -39,7 +39,7 @@ public interface UDFBasedDigestGenStrategyAbstract extends DigestGenStrategy
 
     Map<DataType, String> typeConversionUdfNames();
 
-    Optional<String> columnTransformationUdfName();
+    Optional<String> columnNameValueConcatUdfName();
 
     @Override
     default <T> T accept(DigestGenStrategyVisitor<T> visitor)

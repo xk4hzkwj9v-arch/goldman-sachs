@@ -22,6 +22,7 @@ import org.finos.legend.engine.protocol.pure.v1.model.context.PackageableElement
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.postprocessor.Mapper;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.postprocessor.MapperPostProcessor;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.connection.postprocessor.RelationalMapperPostProcessor;
+import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Database;
 import org.finos.legend.pure.generated.*;
 
 import java.util.List;
@@ -41,10 +42,20 @@ public class HelperRelationalDatabaseConnectionBuilder
         }
     }
 
+    @Deprecated
     public static void addDatabaseConnectionProperties(Root_meta_external_store_relational_runtime_DatabaseConnection pureConnection, String element, SourceInformation elementSourceInformation, String connectionType, String timeZone, Boolean quoteIdentifiers, CompileContext context)
+    {
+        addDatabaseConnectionProperties(pureConnection, element, elementSourceInformation, connectionType, timeZone, null, quoteIdentifiers, context);
+    }
+
+    public static void addDatabaseConnectionProperties(Root_meta_external_store_relational_runtime_DatabaseConnection pureConnection, String element, SourceInformation elementSourceInformation, String connectionType, String timeZone, Integer queryTimeOutInSeconds, Boolean quoteIdentifiers, CompileContext context)
     {
         Root_meta_external_store_relational_runtime_DatabaseConnection connection = pureConnection._type(context.pureModel.getEnumValue("meta::relational::runtime::DatabaseType", connectionType));
         connection._timeZone(timeZone);
+        if (queryTimeOutInSeconds != null)
+        {
+            connection._queryTimeOutInSeconds(Long.valueOf(queryTimeOutInSeconds));
+        }
         connection._quoteIdentifiers(quoteIdentifiers);
         if (element != null)
         {
@@ -54,7 +65,10 @@ public class HelperRelationalDatabaseConnectionBuilder
             }
             catch (RuntimeException e)
             {
-                context.pureModel.storesIndex.putIfAbsent(element, new Root_meta_relational_metamodel_Database_Impl(element)._name(element));
+                Database db = new Database();
+                db.name = element;
+                db._package = "";
+                context.processFirstPass(db);
             }
         }
     }
@@ -79,7 +93,7 @@ public class HelperRelationalDatabaseConnectionBuilder
     public static Root_meta_pure_alloy_connections_RelationalMapperPostProcessor createRelationalMapperPostProcessor(List<PackageableElementPointer> relationalMappers, CompileContext context)
     {
         Root_meta_pure_alloy_connections_RelationalMapperPostProcessor p = new Root_meta_pure_alloy_connections_RelationalMapperPostProcessor_Impl("", null, context.pureModel.getClass("meta::pure::alloy::connections::RelationalMapperPostProcessor"));
-        MutableList<Root_meta_relational_metamodel_RelationalMapper> rm = ListIterate.collect(relationalMappers, r -> RelationalCompilerExtension.getRelationalMapper(r.path));
+        MutableList<Root_meta_relational_metamodel_RelationalMapper> rm = ListIterate.collect(relationalMappers, r -> (Root_meta_relational_metamodel_RelationalMapper) context.pureModel.getPackageableElement(r.path));
         p._relationalMappers(rm);
         return p;
     }

@@ -17,13 +17,8 @@ package org.finos.legend.engine.language.pure.compiler.toPureGraph;
 import io.opentracing.Scope;
 import io.opentracing.Span;
 import io.opentracing.util.GlobalTracer;
-import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadInfo;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.stream.Collectors;
 import org.eclipse.collections.api.RichIterable;
+import org.eclipse.collections.api.block.predicate.Predicate;
 import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.factory.Maps;
 import org.eclipse.collections.api.factory.Sets;
@@ -32,8 +27,11 @@ import org.eclipse.collections.api.list.MutableList;
 import org.eclipse.collections.api.map.MutableMap;
 import org.eclipse.collections.api.set.ImmutableSet;
 import org.eclipse.collections.api.set.MutableSet;
+import org.eclipse.collections.api.tuple.Pair;
 import org.eclipse.collections.impl.map.mutable.ConcurrentHashMap;
 import org.eclipse.collections.impl.multimap.list.FastListMultimap;
+import org.eclipse.collections.impl.tuple.Tuples;
+import org.eclipse.collections.impl.utility.LazyIterate;
 import org.eclipse.collections.impl.utility.ListIterate;
 import org.finos.legend.engine.language.pure.compiler.MetadataWrapper;
 import org.finos.legend.engine.language.pure.compiler.toPureGraph.extension.CompilerExtensions;
@@ -50,15 +48,8 @@ import org.finos.legend.engine.language.pure.compiler.toPureGraph.validator.Pure
 import org.finos.legend.engine.protocol.pure.v1.model.SourceInformation;
 import org.finos.legend.engine.protocol.pure.v1.model.context.EngineErrorType;
 import org.finos.legend.engine.protocol.pure.v1.model.context.PureModelContextData;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElementVisitor;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.connection.PackageableConnection;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.data.DataElement;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Association;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Class;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Function;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Profile;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.externalFormat.Binding;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.runtime.PackageableRuntime;
+import org.finos.legend.engine.protocol.pure.m3.function.Function;
+import org.finos.legend.engine.protocol.pure.m3.extension.Profile;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.section.Section;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.section.SectionIndex;
 import org.finos.legend.engine.shared.core.deployment.DeploymentMode;
@@ -77,12 +68,15 @@ import org.finos.legend.pure.generated.Root_meta_pure_metamodel_type_PrimitiveTy
 import org.finos.legend.pure.generated.Root_meta_pure_metamodel_type_generics_GenericType_Impl;
 import org.finos.legend.pure.generated.Root_meta_pure_runtime_PackageableConnection;
 import org.finos.legend.pure.generated.Root_meta_pure_runtime_PackageableRuntime;
+import org.finos.legend.pure.generated.platform_pure_essential_meta_graph_elementToPath;
 import org.finos.legend.pure.m3.coreinstance.Package;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.mapping.Mapping;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PropertyOwner;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.NativeFunction;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.PackageableMultiplicity;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Enum;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Enumeration;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Measure;
 import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type;
@@ -105,26 +99,32 @@ import org.finos.legend.pure.runtime.java.compiled.execution.CompiledExecutionSu
 import org.finos.legend.pure.runtime.java.compiled.execution.CompiledProcessorSupport;
 import org.finos.legend.pure.runtime.java.compiled.execution.ConsoleCompiled;
 import org.finos.legend.pure.runtime.java.compiled.extension.CompiledExtensionLoader;
-import org.finos.legend.pure.runtime.java.compiled.metadata.ClassCache;
-import org.finos.legend.pure.runtime.java.compiled.metadata.FunctionCache;
 import org.finos.legend.pure.runtime.java.compiled.metadata.Metadata;
 import org.finos.legend.pure.runtime.java.compiled.metadata.MetadataAccessor;
 import org.finos.legend.pure.runtime.java.compiled.metadata.MetadataLazy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
 import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 public class PureModel implements IPureModel
 {
@@ -145,20 +145,12 @@ public class PureModel implements IPureModel
 
     final Handlers handlers;
 
-    private final ConcurrentHashSet<String> immutables = new ConcurrentHashSet<>();
-    private final ConcurrentHashMap<String, Multiplicity> multiplicitiesIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Section> sectionsIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type> typesIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, GenericType> typesGenericTypeIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition<?>> functionsIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.Profile> profilesIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association> associationsIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Store> storesIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Mapping> mappingsIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Root_meta_pure_runtime_PackageableConnection> packageableConnectionsIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Root_meta_core_runtime_Connection> connectionsIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Root_meta_pure_runtime_PackageableRuntime> packageableRuntimesIndex = new ConcurrentHashMap<>();
-    final ConcurrentHashMap<String, Root_meta_core_runtime_Runtime> runtimesIndex = new ConcurrentHashMap<>();
+    private final MutableSet<String> immutables;
+    private final MutableMap<String, Multiplicity> multiplicitiesIndex;
+    private final MutableMap<String, Section> sectionsIndex;
+    final MutableMap<String, Type> typesIndex;
+    final MutableMap<String, GenericType> typesGenericTypeIndex;
+    private final MutableMap<String, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement> packageableElementsIndex;
     private final ConcurrentLinkedQueue<EngineException> engineExceptions = new ConcurrentLinkedQueue<>();
 
     public PureModel(PureModelContextData pure, String user, DeploymentMode deploymentMode)
@@ -210,13 +202,30 @@ public class PureModel implements IPureModel
                     null,
                     null,
                     console,
-                    new FunctionCache(),
-                    new ClassCache(classLoader),
                     null,
                     Sets.mutable.empty(),
                     CompiledExtensionLoader.extensions()
             );
 
+            ForkJoinPool forkJoinPool = pureModelProcessParameter.getForkJoinPool();
+            if (forkJoinPool == null)
+            {
+                this.immutables = Sets.mutable.empty();
+                this.multiplicitiesIndex = Maps.mutable.empty();
+                this.sectionsIndex = Maps.mutable.empty();
+                this.typesIndex = Maps.mutable.empty();
+                this.typesGenericTypeIndex = Maps.mutable.empty();
+                this.packageableElementsIndex = Maps.mutable.empty();
+            }
+            else
+            {
+                this.immutables = new ConcurrentHashSet<>();
+                this.multiplicitiesIndex = new ConcurrentHashMap<>();
+                this.sectionsIndex = new ConcurrentHashMap<>();
+                this.typesIndex = new ConcurrentHashMap<>();
+                this.typesGenericTypeIndex = new ConcurrentHashMap<>();
+                this.packageableElementsIndex = new ConcurrentHashMap<>();
+            }
             this.typesIndex.put("Package", this.executionSupport.getMetadataAccessor().getClass("Package"));
             this.immutables.add("Package");
             modifyRootClassifier();
@@ -242,55 +251,69 @@ public class PureModel implements IPureModel
             LOGGER.info("{}", new LogInfo(user, "GRAPH_PRE_VALIDATION_COMPLETED", nanosDurationToMillis(preValidationStart, preValidationEnd)));
             span.log("GRAPH_PRE_VALIDATION_COMPLETED");
 
-            // Processing
-            long indexStart = System.nanoTime();
-            PureModelContextDataIndex pureModelContextDataIndex = index(pureModelContextData);
-            long indexEnd = System.nanoTime();
-            LOGGER.info("{}", new LogInfo(user, "GRAPH_INDEX_INPUT", pureModelContextDataIndex, nanosDurationToMillis(indexStart, indexEnd)));
-            span.log("GRAPH_INDEX_INPUT");
-
-            List<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> elements = pureModelContextData.getElements();
-            FastListMultimap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>, org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> classToElements =
-                    ListIterate.groupBy(elements, x ->
-                    {
-                        Processor<?> extraProcessor = this.extensions.getExtraProcessor(x);
-                        if (extraProcessor != null)
-                        {
-                            return extraProcessor.getElementClass();
-                        }
-                        return x.getClass();
-                    });
+            List<org.finos.legend.engine.protocol.pure.m3.PackageableElement> elements = pureModelContextData.getElements();
+            DependencyManagement dependencyManagement = new DependencyManagement();
+            FastListMultimap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, DependencyManagement.PackageableElementsByDependencyLevel> classToElements = FastListMultimap.newMultimap();
+            ListIterate.groupBy(elements, x ->
+            {
+                Processor<?> extraProcessor = this.extensions.getExtraProcessor(x);
+                if (extraProcessor != null)
+                {
+                    return extraProcessor.getElementClass();
+                }
+                return x.getClass();
+            }).forEachKeyMultiValues((clazz, elementsInCurrentClass) ->
+            {
+                List<Pair<org.finos.legend.engine.protocol.pure.m3.PackageableElement, String>> elementAndPathPairs = StreamSupport.stream(elementsInCurrentClass.spliterator(), false)
+                        .map(e -> Tuples.pair(e, buildPackageString(e._package, e.name)))
+                        .collect(Collectors.toList());
+                classToElements.putAll(clazz, Lists.fixedSize.with(dependencyManagement.new PackageableElementsByDependencyLevel(elementAndPathPairs)));
+            });
 
             Runnable runPasses = () ->
             {
-                this.maybeParallel(Stream.concat(classToElements.removeAll(SectionIndex.class).stream(), classToElements.removeAll(Profile.class).stream()))
+                Optional<DependencyManagement.PackageableElementsByDependencyLevel> optionalSectionIndices = classToElements.removeAll(SectionIndex.class).getFirstOptional();
+                MutableList<org.finos.legend.engine.protocol.pure.m3.PackageableElement> sectionIndices = optionalSectionIndices.isPresent()
+                        ? optionalSectionIndices.get().getIndependentElementAndPathPairs().collect(Pair::getOne)
+                        : Lists.fixedSize.empty();
+                sectionIndices.forEach(sectionIndex -> ((SectionIndex) sectionIndex).sections.forEach(section -> section.elements.forEach(elementPath -> this.sectionsIndex.putIfAbsent(elementPath, section))));
+                Optional<DependencyManagement.PackageableElementsByDependencyLevel> optionalProfiles = classToElements.removeAll(Profile.class).getFirstOptional();
+                MutableList<org.finos.legend.engine.protocol.pure.m3.PackageableElement> profiles = optionalProfiles.isPresent()
+                        ? optionalProfiles.get().getIndependentElementAndPathPairs().collect(Pair::getOne)
+                        : Lists.fixedSize.empty();
+                this.maybeParallel(Stream.concat(sectionIndices.stream(), profiles.stream()))
                         .forEach(handleEngineExceptions(this::processFirstPass));
 
-                MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>, Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>>> dependencyGraph = Maps.mutable.empty();
-                dependencyGraph.put(Class.class, Lists.fixedSize.with(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Measure.class));
-                dependencyGraph.put(Association.class, Lists.fixedSize.with(Class.class));
-                dependencyGraph.put(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping.class, Lists.fixedSize.with(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Enumeration.class, Class.class, Association.class, Binding.class, org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.Store.class));
-                dependencyGraph.put(PackageableConnection.class, Lists.fixedSize.with(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping.class));
-                dependencyGraph.put(PackageableRuntime.class, Lists.fixedSize.with(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping.class, PackageableConnection.class));
-                dependencyGraph.put(Function.class, Lists.fixedSize.with(DataElement.class, Class.class, Association.class, org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping.class, Binding.class));
-                this.extensions.getExtraProcessors().forEach(x -> dependencyGraph.put(x.getElementClass(), (Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>>) x.getPrerequisiteClasses()));
+                MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>>> dependencyGraph = Maps.mutable.empty();
+                this.extensions.getExtraProcessors().forEach(x -> dependencyGraph.put(x.getElementClass(), (Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>>) x.getPrerequisiteClasses()));
 
-                DependencyManagement dependencyManagement = new DependencyManagement(dependencyGraph);
-                MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>, Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>>> dependentToDependencies = dependencyManagement.getDependentToDependencies();
+                dependencyManagement.processDependencyGraph(dependencyGraph);
+                MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>>> dependentToDependencies = dependencyManagement.getDependentToDependencies();
                 dependencyManagement.detectCircularDependency();
-                MutableSet<MutableSet<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>>> disjointDependencyGraphs = dependencyManagement.getDisjointDependencyGraphs();
+                MutableSet<MutableSet<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>>> disjointDependencyGraphs = dependencyManagement.getDisjointDependencyGraphs();
+                MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, MutableMap<String, MutableSet<String>>> elementPrerequisitesByClass = forkJoinPool == null ? Maps.mutable.empty() : new ConcurrentHashMap<>();
                 this.maybeParallel(disjointDependencyGraphs.stream()).forEach(disjointDependencyGraph ->
                 {
-                    processPass("firstPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processElementFirstPass), disjointDependencyGraph);
+                    processPass("firstPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processFirstPass), disjointDependencyGraph);
                     processPass("secondPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processSecondPass), disjointDependencyGraph);
-                    processPass("thirdPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processThirdPass), disjointDependencyGraph);
-                    processPass("fourthPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processFourthPass), disjointDependencyGraph);
-                    processPass("fifthPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processFifthPass), disjointDependencyGraph);
-                    processPass("sixthPass", classToElements, dependentToDependencies, handleEngineExceptions(this::processSixthPass), disjointDependencyGraph);
+                    Stream<org.finos.legend.engine.protocol.pure.m3.PackageableElement> allElementsInDisjointDependencyGraph = disjointDependencyGraph.stream()
+                            .flatMap(clazz -> classToElements.get(clazz).flatCollect(elementsInThisClass -> elementsInThisClass.getIndependentElementAndPathPairs().collect(Pair::getOne)).stream());
+                    this.maybeParallel(allElementsInDisjointDependencyGraph).forEach(element ->
+                    {
+                        java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement> elementClass = element.getClass();
+                        String elementFullPath = buildPackageString(element._package, element.name);
+                        RichIterable<? extends org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement> prerequisiteElements = processPrerequisiteElementsPass(element);
+                        MutableSet<String> prerequisiteElementFullPaths = Sets.fixedSize.withAll(prerequisiteElements.collect(prerequisiteElement ->
+                                platform_pure_essential_meta_graph_elementToPath.Root_meta_pure_functions_meta_elementToPath_PackageableElement_1__String_1_(prerequisiteElement, getExecutionSupport())));
+                        elementPrerequisitesByClass.putIfAbsent(elementClass, forkJoinPool == null ? Maps.mutable.empty() : new ConcurrentHashMap<>());
+                        elementPrerequisitesByClass.get(elementClass).put(elementFullPath, prerequisiteElementFullPaths);
+                    });
+                    FastListMultimap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, DependencyManagement.PackageableElementsByDependencyLevel> classToElementsSortedByDependencyLevel = dependencyManagement.topologicallySortElements(classToElements, elementPrerequisitesByClass);
+                    processPass("milestoningPass", classToElementsSortedByDependencyLevel, dependentToDependencies, handleEngineExceptions(this::processMilestoningPass), disjointDependencyGraph);
+                    processPass("thirdPass", classToElementsSortedByDependencyLevel, dependentToDependencies, handleEngineExceptions(this::processThirdPass), disjointDependencyGraph);
                 });
             };
 
-            ForkJoinPool forkJoinPool = pureModelProcessParameter.getForkJoinPool();
             if (forkJoinPool != null)
             {
                 CompletableFuture<Void> pureModelCompilationFuture = CompletableFuture.runAsync(runPasses, forkJoinPool);
@@ -303,7 +326,7 @@ public class PureModel implements IPureModel
                     String threadDump = Stream.of(ManagementFactory.getThreadMXBean().dumpAllThreads(true, true))
                             .map(ThreadInfo::toString)
                             .collect(Collectors.joining("\n\t\t"));
-                    throw new RuntimeException("Failure while waiting for compiler to finish.\n\nPool state: " + forkJoinPool.toString() + "\n\nThread Dump: " + threadDump, e);
+                    throw new RuntimeException("Failure while waiting for compiler to finish.\n\nPool state: " + forkJoinPool + "\n\nThread Dump: " + threadDump, e);
                 }
                 catch (ExecutionException | CompletionException e)
                 {
@@ -497,7 +520,7 @@ public class PureModel implements IPureModel
 
     // ------------------------------------------ LOADER -----------------------------------------
 
-    private Consumer<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> handleEngineExceptions(Consumer<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> passConsumer)
+    private Consumer<org.finos.legend.engine.protocol.pure.m3.PackageableElement> handleEngineExceptions(Consumer<org.finos.legend.engine.protocol.pure.m3.PackageableElement> passConsumer)
     {
         if (this.pureModelProcessParameter.getEnablePartialCompilation())
         {
@@ -516,13 +539,13 @@ public class PureModel implements IPureModel
         return passConsumer;
     }
 
-    private void processPass(String name, FastListMultimap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>, org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> classToElements, MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>, Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>>> dependentToDependencies, Consumer<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> passConsumer, MutableSet<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>> disjointDependencyGraph)
+    private void processPass(String name, FastListMultimap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, DependencyManagement.PackageableElementsByDependencyLevel> classToElements, MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, Collection<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>>> dependentToDependencies, Consumer<org.finos.legend.engine.protocol.pure.m3.PackageableElement> passConsumer, MutableSet<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>> disjointDependencyGraph)
     {
-        MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>, CompletableFuture<Void>> tracker = Maps.mutable.empty();
+        MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.m3.PackageableElement>, CompletableFuture<Void>> tracker = Maps.mutable.empty();
         disjointDependencyGraph.forEach(dependent -> tracker.put(dependent, new CompletableFuture<>()));
         this.maybeParallel(disjointDependencyGraph.stream()).forEach(dependent ->
         {
-            MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement> elementsToCompile = classToElements.get(dependent);
+            MutableList<DependencyManagement.PackageableElementsByDependencyLevel> allElementsByDependencyLevel = classToElements.get(dependent);
 
             CompletableFuture<Void> allDependencyFutures = CompletableFuture.allOf(dependentToDependencies.get(dependent)
                     .stream()
@@ -532,7 +555,7 @@ public class PureModel implements IPureModel
                     {
                         try
                         {
-                            this.maybeParallel(elementsToCompile.stream()).forEach(passConsumer);
+                            allElementsByDependencyLevel.forEach(elementsInCurrentDependencyLevel -> this.maybeParallel(elementsInCurrentDependencyLevel.getIndependentElementAndPathPairs().collect(Pair::getOne).stream()).forEach(passConsumer));
                             tracker.get(dependent).complete(null);
                             LOGGER.debug("{} - Completed {}", name, dependent);
                         }
@@ -571,53 +594,48 @@ public class PureModel implements IPureModel
         }
     }
 
-    private void processElementFirstPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    private void processFirstPass(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
     {
-        if (element instanceof org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.Store)
+        visitWithErrorHandling(element, () ->
         {
-            this.storesIndex.getIfAbsentPut(buildPackageString(element._package, element.name), () -> (Store) processFirstPass(element));
-        }
-        else
+            getContext(element).processFirstPass(element);
+            return null;
+        });
+    }
+
+    private void processSecondPass(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
+    {
+        visitWithErrorHandling(element, () ->
         {
-            processFirstPass(element);
-        }
+            getContext(element).processSecondPass(element);
+            return null;
+        });
     }
 
-    private org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement processFirstPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    private RichIterable<? extends org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement> processPrerequisiteElementsPass(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
     {
-        return visitWithErrorHandling(element, new PackageableElementFirstPassBuilder(getContext(element)));
+        return visitWithErrorHandling(element, () -> getContext(element).processPrerequisiteElementsPass(element));
     }
 
-    private void processSecondPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    private void processMilestoningPass(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
     {
-        visitWithErrorHandling(element, new PackageableElementSecondPassBuilder(getContext(element)));
+        visitWithErrorHandling(element, () -> element.accept(new PackageableElementMilestoningPassBuilder(getContext(element))));
     }
 
-    private void processThirdPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    private void processThirdPass(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
     {
-        visitWithErrorHandling(element, new PackageableElementThirdPassBuilder(getContext(element)));
+        visitWithErrorHandling(element, () ->
+        {
+            getContext(element).processThirdPass(element);
+            return null;
+        });
     }
 
-    private void processFourthPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
-    {
-        visitWithErrorHandling(element, new PackageableElementFourthPassBuilder(getContext(element)));
-    }
-
-    private void processFifthPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
-    {
-        visitWithErrorHandling(element, new PackageableElementFifthPassBuilder(getContext(element)));
-    }
-
-    private void processSixthPass(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
-    {
-        visitWithErrorHandling(element, new PackageableElementSixthPassBuilder(getContext(element)));
-    }
-
-    private <T> T visitWithErrorHandling(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element, PackageableElementVisitor<T> visitor)
+    private <T> T visitWithErrorHandling(org.finos.legend.engine.protocol.pure.m3.PackageableElement element, Callable<T> callable)
     {
         try
         {
-            return element.accept(visitor);
+            return callable.call();
         }
         catch (Exception e)
         {
@@ -626,7 +644,7 @@ public class PureModel implements IPureModel
                 SourceInformation sourceInformation = ((EngineException) e).getSourceInformation();
                 if ((sourceInformation != null) && (sourceInformation != SourceInformation.getUnknownSourceInformation()))
                 {
-                    throw e;
+                    throw (EngineException) e;
                 }
             }
             StringBuilder builder = new StringBuilder("Error in '").append(element.getPath()).append("'");
@@ -642,9 +660,22 @@ public class PureModel implements IPureModel
 
     // ------------------------------------------ GETTER -----------------------------------------
 
-    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement getPackageableElement(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    private <T> T lookupAndCastPackageableElement(String fullPath, java.lang.Class<T> expectedType)
     {
-        return this.getPackageableElement(element.getPath(), element.sourceInformation);
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement packageableElement = this.packageableElementsIndex.get(fullPath);
+        return expectedType.isInstance(packageableElement) ? expectedType.cast(packageableElement) : null;
+    }
+
+    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement getPackageableElement(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
+    {
+        if (element instanceof Function)
+        {
+            return this.getConcreteFunctionDefinition((Function) element);
+        }
+        else
+        {
+            return this.getPackageableElement(element.getPath(), element.sourceInformation);
+        }
     }
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement getPackageableElement(String fullPath)
@@ -661,12 +692,20 @@ public class PureModel implements IPureModel
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement getPackageableElement_safe(String fullPath)
     {
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement packageableElement;
-        packageableElement = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement) getType_safe(fullPath);
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement packageableElement = this.packageableElementsIndex.get(packagePrefix(fullPath));
         if (packageableElement != null)
         {
             return packageableElement;
         }
+
+        Type type = getType_safe(fullPath);
+        if (type != null)
+        {
+            return (type instanceof org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement) ?
+                   (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement) type :
+                   null;
+        }
+
         packageableElement = getGraphFunctions(fullPath);
         if (packageableElement != null)
         {
@@ -697,9 +736,6 @@ public class PureModel implements IPureModel
         {
             return packageableElement;
         }
-        // Should eventually consider (but would need to update Pure)
-        //packageableElement = getRuntime_safe(fullPath);
-        //packageableElement = getConnection_safe(fullPath);
 
         // For other elements search the package tree
         return findPackageableElement(packagePrefix(fullPath));
@@ -733,62 +769,87 @@ public class PureModel implements IPureModel
         }
     }
 
-
-    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type getType(String fullPath)
+    public Type getType(String fullPath)
     {
         return getType(fullPath, SourceInformation.getUnknownSourceInformation());
     }
 
-    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type getType(String fullPath, SourceInformation sourceInformation)
+    public Type getType(String fullPath, SourceInformation sourceInformation)
     {
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type type = getType_safe(fullPath);
+        Type type = getType_safe(fullPath);
         Assert.assertTrue(type != null, () -> "Can't find type '" + addPrefixToTypeReference(fullPath) + "'", sourceInformation, EngineErrorType.COMPILATION);
         return type;
     }
 
-    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type getType_safe(String fullPath)
+    public Type getType_safe(String fullPath)
     {
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type type;
         String fullPathWithPrefix = addPrefixToTypeReference(fullPath);
         // Search in the user graph (and cached types found subsequently in the Pure graph)
-        type = this.typesIndex.get(fullPathWithPrefix);
+        Type type = this.typesIndex.get(fullPathWithPrefix);
+        if (type != null)
+        {
+            return type;
+        }
+
+        // Search for system types in the Pure graph
+        MetadataAccessor metadataAccessor = this.executionSupport.getMetadataAccessor();
+        String metadataId = "Root::" + fullPath;
+        try
+        {
+            type = metadataAccessor.getClass(metadataId);
+        }
+        catch (Exception ignore)
+        {
+            // metadata may throw if the instance is not found
+        }
         if (type == null)
         {
-            // Search for system types in the Pure graph
             try
             {
-                type = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type) this.executionSupport.getMetadata("meta::pure::metamodel::type::Class", "Root::" + fullPath);
+                type = metadataAccessor.getEnumeration(metadataId);
             }
-            catch (Exception e)
+            catch (Exception ignore)
+            {
+                // metadata may throw if the instance is not found
+            }
+            if (type == null)
             {
                 try
                 {
-                    type = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type) this.executionSupport.getMetadata("meta::pure::metamodel::type::Enumeration", "Root::" + fullPath);
+                    type = metadataAccessor.getUnit(metadataId);
                 }
-                catch (Exception ee)
+                catch (Exception ignore)
                 {
-                    try
-                    {
-                        type = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type) this.executionSupport.getMetadata("meta::pure::metamodel::type::Unit", "Root::" + fullPath);
-                    }
-                    catch (Exception eee)
-                    {
-                        try
-                        {
-                            type = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type) this.executionSupport.getMetadata("meta::pure::metamodel::type::Measure", "Root::" + fullPath);
-                        }
-                        catch (Exception ignored)
-                        {
-                            // do nothing
-                        }
-                    }
+                    // metadata may throw if the instance is not found
                 }
             }
-            if (type != null)
+            if (type == null)
             {
-                this.immutables.add(fullPathWithPrefix);
-                this.typesIndex.put(fullPathWithPrefix, type);
+                try
+                {
+                    type = metadataAccessor.getMeasure(metadataId);
+                }
+                catch (Exception ignore)
+                {
+                    // metadata may throw if the instance is not found
+                }
             }
+            if (type == null)
+            {
+                try
+                {
+                    type = metadataAccessor.getPrimitiveType(metadataId);
+                }
+                catch (Exception ignore)
+                {
+                    // metadata may throw if the instance is not found
+                }
+            }
+        }
+        if (type != null)
+        {
+            this.immutables.add(fullPathWithPrefix);
+            this.typesIndex.put(fullPathWithPrefix, type);
         }
         return type;
     }
@@ -800,126 +861,63 @@ public class PureModel implements IPureModel
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?> getClass(String fullPath, SourceInformation sourceInformation)
     {
-        Type type;
-        try
+        Type type = getType_safe(fullPath);
+        if (!(type instanceof org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class))
         {
-            type = this.getType(fullPath, sourceInformation);
+            throw new EngineException("Can't find class '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         }
-        catch (EngineException e)
-        {
-            throw new EngineException("Can't find class '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?> _class;
-        try
-        {
-            _class = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?>) type;
-        }
-        catch (ClassCastException e)
-        {
-            throw new EngineException("Can't find class '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        return _class;
+        return (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?>) type;
     }
 
-    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PropertyOwner getPropertyOwner(String fullPath, SourceInformation sourceInformation)
+    public PropertyOwner getPropertyOwner(String fullPath, SourceInformation sourceInformation)
     {
         Type type = getType_safe(fullPath);
+        if (type instanceof org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class)
+        {
+            return (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?>) type;
+        }
         if (type != null)
         {
-            org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?> _class;
-            try
-            {
-                _class = (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Class<?>) type;
-            }
-            catch (ClassCastException e)
-            {
-                throw new EngineException("Can't find property owner '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-            }
-            return _class;
+            throw new EngineException("Can't find property owner '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         }
-        else
+
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association association = getAssociation_safe(fullPath);
+        if (association == null)
         {
-            org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association association;
-            try
-            {
-                association = this.getAssociation(fullPath, sourceInformation);
-            }
-            catch (EngineException e)
-            {
-                throw new EngineException("Can't find property owner '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-            }
-            return association;
+            throw new EngineException("Can't find property owner '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         }
+        return association;
     }
 
     @SuppressWarnings("unchecked")
-    public Enumeration<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Enum> getEnumeration(String fullPath, SourceInformation sourceInformation)
+    public Enumeration<Enum> getEnumeration(String fullPath, SourceInformation sourceInformation)
     {
-        Type type;
-        try
+        Type type = getType_safe(fullPath);
+        if (!(type instanceof Enumeration))
         {
-            type = this.getType(fullPath, sourceInformation);
+            throw new EngineException("Can't find enumeration '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         }
-        catch (EngineException e)
-        {
-            throw new EngineException("Can't find enumeration '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        Enumeration<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Enum> enumeration;
-        try
-        {
-            enumeration = (Enumeration<org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Enum>) type;
-        }
-        catch (ClassCastException e)
-        {
-            throw new EngineException("Can't find enumeration '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        return enumeration;
+        return (Enumeration<Enum>) type;
     }
 
     public Measure getMeasure(String fullPath, SourceInformation sourceInformation)
     {
-        Type type;
-        try
+        Type type = getType_safe(fullPath);
+        if (!(type instanceof Measure))
         {
-            type = this.getType(fullPath, sourceInformation);
+            throw new EngineException("Can't find measure '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         }
-        catch (EngineException e)
-        {
-            throw new EngineException("Can't find measure '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        Measure measure;
-        try
-        {
-            measure = (Measure) type;
-        }
-        catch (ClassCastException e)
-        {
-            throw new EngineException("Can't find measure '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        return measure;
+        return (Measure) type;
     }
 
     public Unit getUnit(String fullPath, SourceInformation sourceInformation)
     {
-        Type type;
-        try
+        Type type = getType_safe(fullPath);
+        if (!(type instanceof Unit))
         {
-            type = this.getType(fullPath, sourceInformation);
+            throw new EngineException("Can't find unit '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         }
-        catch (EngineException e)
-        {
-            throw new EngineException("Can't find unit '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        Unit unit;
-        try
-        {
-            unit = (Unit) type;
-        }
-        catch (ClassCastException e)
-        {
-            throw new EngineException("Can't find unit '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION, e);
-        }
-        return unit;
+        return (Unit) type;
     }
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association getAssociation(String fullPath)
@@ -936,28 +934,35 @@ public class PureModel implements IPureModel
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.PackageableFunction<?> getGraphFunctions(String fullPath)
     {
+        String metadataId = "Root::" + fullPath;
         try
         {
-            return  (ConcreteFunctionDefinition<?>) this.executionSupport.getMetadata("meta::pure::metamodel::function::ConcreteFunctionDefinition", "Root::" + fullPath);
+            ConcreteFunctionDefinition<?> func = this.executionSupport.getMetadataAccessor().getConcreteFunctionDefinition(metadataId);
+            if (func != null)
+            {
+                return func;
+            }
         }
-        catch (Exception e)
+        catch (Exception ignore)
         {
-            try
-            {
-                return  (NativeFunction<?>) this.executionSupport.getMetadata("meta::pure::metamodel::function::NativeFunction", "Root::" + fullPath);
-            }
-            catch (Exception ee)
-            {
-                // do nothing
-            }
+            // metadata may throw if element is not found
         }
-        return null;
+
+        try
+        {
+            return (NativeFunction<?>) this.executionSupport.getMetadata(M3Paths.NativeFunction, metadataId);
+        }
+        catch (Exception ignore)
+        {
+            // metadata may throw if element is not found
+            return null;
+        }
     }
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association getAssociation_safe(String fullPath)
     {
         String fullPathWithPrefix = addPrefixToTypeReference(fullPath);
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association association = this.associationsIndex.get(fullPathWithPrefix);
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association association = lookupAndCastPackageableElement(fullPathWithPrefix, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.relationship.Association.class);
         if (association == null)
         {
             // Search for system types in the Pure graph
@@ -972,7 +977,7 @@ public class PureModel implements IPureModel
             if (association != null)
             {
                 this.immutables.add(fullPathWithPrefix);
-                this.associationsIndex.put(fullPathWithPrefix, association);
+                this.packageableElementsIndex.put(fullPathWithPrefix, association);
             }
         }
         return association;
@@ -993,7 +998,7 @@ public class PureModel implements IPureModel
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.Profile getProfile_safe(String fullPath)
     {
         String pathWithTypeReference = addPrefixToTypeReference(fullPath);
-        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.Profile profile = this.profilesIndex.get(pathWithTypeReference);
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.Profile profile = lookupAndCastPackageableElement(pathWithTypeReference, org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.extension.Profile.class);
         if (profile == null)
         {
             try
@@ -1006,12 +1011,17 @@ public class PureModel implements IPureModel
             }
             if (profile != null)
             {
-                this.profilesIndex.put(pathWithTypeReference, profile);
+                this.packageableElementsIndex.put(pathWithTypeReference, profile);
             }
         }
         return profile;
     }
 
+    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition<?> getConcreteFunctionDefinition(Function function)
+    {
+        String packageString = this.buildPackageString(function._package, HelperModelBuilder.getSignature(function));
+        return this.getConcreteFunctionDefinition(packageString, function.sourceInformation);
+    }
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition<?> getConcreteFunctionDefinition(String fullPath, SourceInformation sourceInformation)
     {
@@ -1022,7 +1032,7 @@ public class PureModel implements IPureModel
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition<?> getConcreteFunctionDefinition_safe(String fullPath)
     {
-        return this.functionsIndex.get(fullPath);
+        return lookupAndCastPackageableElement(fullPath, ConcreteFunctionDefinition.class);
     }
 
 
@@ -1040,8 +1050,7 @@ public class PureModel implements IPureModel
 
     public Store getStore_safe(String fullPath)
     {
-        String updatedPath = packagePrefix(fullPath);
-        return this.storesIndex.get(updatedPath);
+        return lookupAndCastPackageableElement(packagePrefix(fullPath), Store.class);
     }
 
     public Mapping getMapping(String fullPath)
@@ -1056,33 +1065,38 @@ public class PureModel implements IPureModel
         return resultMapping;
     }
 
+    public Mapping getMapping_safe(String fullPath)
+    {
+        return lookupAndCastPackageableElement(packagePrefix(fullPath), Mapping.class);
+    }
+
     public Root_meta_pure_runtime_PackageableRuntime getPackageableRuntime(String fullPath, SourceInformation sourceInformation)
     {
-        Root_meta_pure_runtime_PackageableRuntime metamodel = this.packageableRuntimesIndex.get(packagePrefix(fullPath));
+        Root_meta_pure_runtime_PackageableRuntime metamodel = lookupAndCastPackageableElement(packagePrefix(fullPath), Root_meta_pure_runtime_PackageableRuntime.class);
         Assert.assertTrue(metamodel != null, () -> "Can't find packageable runtime '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         return metamodel;
     }
 
     public Root_meta_pure_runtime_PackageableConnection getPackageableConnection(String fullPath, SourceInformation sourceInformation)
     {
-        Root_meta_pure_runtime_PackageableConnection metamodel = this.packageableConnectionsIndex.get(packagePrefix(fullPath));
+        Root_meta_pure_runtime_PackageableConnection metamodel = lookupAndCastPackageableElement(packagePrefix(fullPath), Root_meta_pure_runtime_PackageableConnection.class);
         Assert.assertTrue(metamodel != null, () -> "Can't find packageable connection '" + fullPath + "'", sourceInformation, EngineErrorType.COMPILATION);
         return metamodel;
     }
 
-    public Mapping getMapping_safe(String fullPath)
-    {
-        return this.mappingsIndex.get(packagePrefix(fullPath));
-    }
-
     public RichIterable<Root_meta_pure_runtime_PackageableRuntime> getAllRuntimes()
     {
-        return this.packageableRuntimesIndex.valuesView();
+        return getAllPackageableElementsOfType(Root_meta_pure_runtime_PackageableRuntime.class);
     }
 
     public RichIterable<Store> getAllStores()
     {
-        return this.storesIndex.valuesView();
+        return getAllPackageableElementsOfType(Store.class);
+    }
+
+    public <T> RichIterable<T> getAllPackageableElementsOfType(java.lang.Class<T> type)
+    {
+        return LazyIterate.selectInstancesOf(this.packageableElementsIndex.values(), type);
     }
 
     public Root_meta_core_runtime_Runtime getRuntime(String fullPath)
@@ -1099,12 +1113,18 @@ public class PureModel implements IPureModel
 
     public String getRuntimePath(Root_meta_core_runtime_Runtime runtime)
     {
-        return ListIterate.detect(runtimesIndex.keysView().toList(), (path) -> runtimesIndex.get(path).equals(runtime));
+        Predicate<String> predicate = (path) ->
+        {
+            Root_meta_pure_runtime_PackageableRuntime packageableRuntime = lookupAndCastPackageableElement(path, Root_meta_pure_runtime_PackageableRuntime.class);
+            return packageableRuntime != null && packageableRuntime._runtimeValue().equals(runtime);
+        };
+        return ListIterate.detect(this.packageableElementsIndex.keysView().toList(), predicate);
     }
 
     public Root_meta_core_runtime_Runtime getRuntime_safe(String fullPath)
     {
-        return this.runtimesIndex.get(packagePrefix(fullPath));
+        Root_meta_pure_runtime_PackageableRuntime packageableRuntime = lookupAndCastPackageableElement(packagePrefix(fullPath), Root_meta_pure_runtime_PackageableRuntime.class);
+        return packageableRuntime == null ? null : packageableRuntime._runtimeValue();
     }
 
     public Root_meta_core_runtime_Connection getConnection(String fullPath, SourceInformation sourceInformation)
@@ -1116,7 +1136,8 @@ public class PureModel implements IPureModel
 
     public Root_meta_core_runtime_Connection getConnection_safe(String fullPath)
     {
-        return this.connectionsIndex.get(packagePrefix(fullPath));
+        Root_meta_pure_runtime_PackageableConnection packageableConnection = lookupAndCastPackageableElement(packagePrefix(fullPath), Root_meta_pure_runtime_PackageableConnection.class);
+        return packageableConnection == null ? null : packageableConnection._connectionValue();
     }
 
     public ImmutableList<EngineException> getEngineExceptions()
@@ -1171,12 +1192,12 @@ public class PureModel implements IPureModel
 
     public GenericType getGenericType(Type type)
     {
-        return this.typesGenericTypeIndex.getIfAbsentPut(buildTypeId(type), () -> new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, this.getClass("meta::pure::metamodel::type::generics::GenericType"))._rawType(type));
+        return this.typesGenericTypeIndex.getIfAbsentPut(buildTypeId(type), () -> CompileContext.newGenericType(type, this));
     }
 
     public String buildTypeId(Type type)
     {
-        return HelperModelBuilder.getElementFullPath((org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement) type, this.getExecutionSupport());
+        return HelperModelBuilder.getTypeFullPath(type, getExecutionSupport());
     }
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.property.AbstractProperty<?> getProperty(String fullPath, String propertyName)
@@ -1219,7 +1240,7 @@ public class PureModel implements IPureModel
         return new CompileContext.Builder(this).build();
     }
 
-    public CompileContext getContext(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    public CompileContext getContext(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
     {
         return new CompileContext.Builder(this).withElement(element).build();
     }
@@ -1229,12 +1250,12 @@ public class PureModel implements IPureModel
         return this.sectionsIndex.get(fullPath);
     }
 
-    public Section getSection(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement element)
+    public Section getSection(org.finos.legend.engine.protocol.pure.m3.PackageableElement element)
     {
         return this.getSection(element.getPath());
     }
 
-    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.Type getTypeFromIndex(String fullPath)
+    public Type getTypeFromIndex(String fullPath)
     {
         return this.typesIndex.get(addPrefixToTypeReference(fullPath));
     }
@@ -1250,9 +1271,7 @@ public class PureModel implements IPureModel
 
     public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.Function<?> getFunction(String functionName, boolean isNative)
     {
-        return (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.Function<?>) this.executionSupport.getMetadata(isNative
-                ? "meta::pure::metamodel::function::NativeFunction"
-                : "meta::pure::metamodel::function::ConcreteFunctionDefinition", "Root::" + functionName);
+        return (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.Function<?>) this.executionSupport.getMetadata(isNative ? M3Paths.NativeFunction : M3Paths.ConcreteFunctionDefinition, "Root::" + functionName);
     }
 
     public DeploymentMode getDeploymentMode()
@@ -1265,7 +1284,7 @@ public class PureModel implements IPureModel
         return this.multiplicitiesIndex.get(m.toLowerCase());
     }
 
-    public Multiplicity getMultiplicity(org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Multiplicity multiplicity)
+    public Multiplicity getMultiplicity(org.finos.legend.engine.protocol.pure.m3.multiplicity.Multiplicity multiplicity)
     {
         if (multiplicity.lowerBound == 1 && multiplicity.isUpperBoundEqualTo(1))
         {
@@ -1377,6 +1396,18 @@ public class PureModel implements IPureModel
         }
     }
 
+    public org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement removePackageableElement(org.finos.legend.engine.protocol.pure.m3.PackageableElement packageableElement)
+    {
+        Package pkg = getOrCreatePackage(packageableElement._package);
+        org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.PackageableElement existingElement = pkg._children().detect(c -> c._name().equals(packageableElement.name));
+        if (existingElement != null)
+        {
+            pkg._childrenRemove(existingElement);
+            this.packageableElementsIndex.remove(buildPackageString(packageableElement._package, packageableElement.name));
+        }
+        return existingElement;
+    }
+
     public CompiledExecutionSupport getExecutionSupport()
     {
         return this.executionSupport;
@@ -1437,125 +1468,6 @@ public class PureModel implements IPureModel
         return handlers;
     }
 
-    private PureModelContextDataIndex index(PureModelContextData pureModelContextData)
-    {
-        PureModelContextDataIndex index = new PureModelContextDataIndex();
-        MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>,
-                MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.Store>> stores = Maps.mutable.empty();
-
-        MutableMap<java.lang.Class<? extends org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>,
-                MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>> otherElementsByClass = Maps.mutable.empty();
-        pureModelContextData.getElements().forEach(e ->
-        {
-            if (e instanceof Association)
-            {
-                index.associations.add((Association) e);
-            }
-            else if (e instanceof Class)
-            {
-                index.classes.add((Class) e);
-            }
-            else if (e instanceof org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Enumeration)
-            {
-                index.enumerations.add((org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Enumeration) e);
-            }
-            else if (e instanceof Function)
-            {
-                index.functions.add((Function) e);
-            }
-            else if (e instanceof org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping)
-            {
-                index.mappings.add((org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping) e);
-            }
-            else if (e instanceof org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Measure)
-            {
-                index.measures.add((org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Measure) e);
-            }
-            else if (e instanceof PackageableConnection)
-            {
-                index.connections.add((PackageableConnection) e);
-            }
-            else if (e instanceof org.finos.legend.engine.protocol.pure.v1.model.packageableElement.runtime.PackageableRuntime)
-            {
-                index.runtimes.add((org.finos.legend.engine.protocol.pure.v1.model.packageableElement.runtime.PackageableRuntime) e);
-            }
-            else if (e instanceof Profile)
-            {
-                index.profiles.add((Profile) e);
-            }
-            else if (e instanceof SectionIndex)
-            {
-                index.sectionIndices.add((SectionIndex) e);
-            }
-            else if (e instanceof DataElement)
-            {
-                index.dataElements.add((DataElement) e);
-            }
-            // TODO eliminate special handling for stores
-            else if (e instanceof org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.Store)
-            {
-                stores.getIfAbsentPut(e.getClass(), Lists.mutable::empty).add((org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.Store) e);
-            }
-            else
-            {
-                otherElementsByClass.getIfAbsentPut(e.getClass(), Lists.mutable::empty).add(e);
-            }
-        });
-        stores.forEach((cls, elements) -> index.stores.getIfAbsentPut(this.extensions.getExtraProcessorOrThrow(cls), Lists.mutable::empty).addAll(elements));
-        otherElementsByClass.forEach((cls, elements) -> index.otherElementsByProcessor.getIfAbsentPut(this.extensions.getExtraProcessorOrThrow(cls), Lists.mutable::empty).addAll(elements));
-        return index;
-    }
-
-    private static class PureModelContextDataIndex
-    {
-        private final MutableList<Association> associations = Lists.mutable.empty();
-        private final MutableList<Class> classes = Lists.mutable.empty();
-        private final MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Enumeration> enumerations = Lists.mutable.empty();
-        private final MutableList<Function> functions = Lists.mutable.empty();
-        private final MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.Mapping> mappings = Lists.mutable.empty();
-        private final MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Measure> measures = Lists.mutable.empty();
-        private final MutableList<PackageableConnection> connections = Lists.mutable.empty();
-        private final MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.runtime.PackageableRuntime> runtimes = Lists.mutable.empty();
-        private final MutableList<Profile> profiles = Lists.mutable.empty();
-        private final MutableList<SectionIndex> sectionIndices = Lists.mutable.empty();
-        private final MutableList<DataElement> dataElements = Lists.mutable.empty();
-        private final MutableMap<Processor<?>, MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.Store>> stores = Maps.mutable.empty();
-        private final MutableMap<Processor<?>, MutableList<org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement>> otherElementsByProcessor = Maps.mutable.empty();
-
-        public Map<String, Number> getStats()
-        {
-            MutableMap<String, Number> result = Maps.mutable.empty();
-            possiblyAddStats(result, "associations", this.associations);
-            possiblyAddStats(result, "classes", this.classes);
-            possiblyAddStats(result, "enumerations", this.enumerations);
-            possiblyAddStats(result, "functions", this.functions);
-            possiblyAddStats(result, "mappings", this.mappings);
-            possiblyAddStats(result, "measures", this.measures);
-            possiblyAddStats(result, "connections", this.connections);
-            possiblyAddStats(result, "runtimes", this.runtimes);
-            possiblyAddStats(result, "profiles", this.profiles);
-            possiblyAddStats(result, "sectionIndices", this.sectionIndices);
-            possiblyAddStats(result, "dataElements", this.dataElements);
-            if (this.stores.notEmpty())
-            {
-                result.put("stores", this.stores.valuesView().sumOfInt(MutableList::size));
-            }
-            if (this.otherElementsByProcessor.notEmpty())
-            {
-                result.put("otherElements", this.otherElementsByProcessor.valuesView().sumOfInt(MutableList::size));
-            }
-            return result;
-        }
-
-        private static void possiblyAddStats(MutableMap<String, Number> stats, String name, MutableList<?> list)
-        {
-            if (list.notEmpty())
-            {
-                stats.put(name, list.size());
-            }
-        }
-    }
-
     private static double nanosDurationToMillis(long startNanos, long endNanos)
     {
         return (endNanos - startNanos) / 1_000_000.0d;
@@ -1586,6 +1498,7 @@ public class PureModel implements IPureModel
             pureElement.setSourceInformation(SourceInformationHelper.toM3SourceInformation(sourceInformation));
             pack._childrenAdd(pureElement);
         }
+        this.packageableElementsIndex.put(buildPackageString(packagePath, name), pureElement);
         return pureElement;
     }
 }

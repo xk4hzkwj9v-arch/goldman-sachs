@@ -16,10 +16,11 @@ package org.finos.legend.engine.persistence.components.relational.executor;
 
 import org.finos.legend.engine.persistence.components.executor.Executor;
 import org.finos.legend.engine.persistence.components.executor.RelationalExecutionHelper;
+import org.finos.legend.engine.persistence.components.executor.TabularData;
 import org.finos.legend.engine.persistence.components.logicalplan.datasets.Dataset;
 import org.finos.legend.engine.persistence.components.relational.RelationalSink;
 import org.finos.legend.engine.persistence.components.relational.SqlPlan;
-import org.finos.legend.engine.persistence.components.relational.sql.TabularData;
+import org.finos.legend.engine.persistence.components.executor.TabularData;
 import org.finos.legend.engine.persistence.components.relational.sqldom.SqlGen;
 import org.finos.legend.engine.persistence.components.util.PlaceholderValue;
 import org.finos.legend.engine.persistence.components.util.SqlLogging;
@@ -30,6 +31,8 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
+import static org.finos.legend.engine.persistence.components.relational.api.utils.IngestionUtils.BATCH_ID_PATTERN;
 
 public class RelationalExecutor implements Executor<SqlGen, TabularData, SqlPlan>
 {
@@ -59,8 +62,8 @@ public class RelationalExecutor implements Executor<SqlGen, TabularData, SqlPlan
         List<String> sqlList = physicalPlan.getSqlList();
         for (String sql : sqlList)
         {
-            String enrichedSql = SqlUtils.getEnrichedSql(placeholderKeyValues, sql);
-            SqlUtils.logSql(LOGGER, sqlLogging, sql, enrichedSql, placeholderKeyValues);
+            String enrichedSql = SqlUtils.getEnrichedSql(placeholderKeyValues, sql, BATCH_ID_PATTERN);
+            SqlUtils.logSql(LOGGER, sqlLogging, sql, enrichedSql, placeholderKeyValues, BATCH_ID_PATTERN);
             relationalExecutionHelper.executeStatement(enrichedSql);
         }
     }
@@ -72,10 +75,10 @@ public class RelationalExecutor implements Executor<SqlGen, TabularData, SqlPlan
         for (String sql : physicalPlan.getSqlList())
         {
             SqlUtils.logSql(LOGGER, sqlLogging, sql);
-            List<Map<String, Object>> queryResult = relationalExecutionHelper.executeQuery(sql);
-            if (!queryResult.isEmpty())
+            TabularData queryResultData = relationalExecutionHelper.executeQueryAndGetResultsAsTabularData(sql);
+            if (!queryResultData.data().isEmpty())
             {
-                resultSetList.add(new TabularData(queryResult));
+                resultSetList.add(queryResultData);
             }
         }
         return resultSetList;
@@ -88,10 +91,10 @@ public class RelationalExecutor implements Executor<SqlGen, TabularData, SqlPlan
         for (String sql : physicalPlan.getSqlList())
         {
             SqlUtils.logSql(LOGGER, sqlLogging, sql);
-            List<Map<String, Object>> queryResult = relationalExecutionHelper.executeQuery(sql, rows);
-            if (!queryResult.isEmpty())
+            TabularData queryResultData = relationalExecutionHelper.executeQueryAndGetResultsAsTabularData(sql, rows);
+            if (!queryResultData.data().isEmpty())
             {
-                resultSetList.add(new TabularData(queryResult));
+                resultSetList.add(queryResultData);
             }
         }
         return resultSetList;
@@ -103,12 +106,12 @@ public class RelationalExecutor implements Executor<SqlGen, TabularData, SqlPlan
         List<TabularData> resultSetList = new ArrayList<>();
         for (String sql : physicalPlan.getSqlList())
         {
-            String enrichedSql = SqlUtils.getEnrichedSql(placeholderKeyValues, sql);
-            SqlUtils.logSql(LOGGER, sqlLogging, sql, enrichedSql, placeholderKeyValues);
-            List<Map<String, Object>> queryResult = relationalExecutionHelper.executeQuery(enrichedSql);
-            if (!queryResult.isEmpty())
+            String enrichedSql = SqlUtils.getEnrichedSql(placeholderKeyValues, sql, BATCH_ID_PATTERN);
+            SqlUtils.logSql(LOGGER, sqlLogging, sql, enrichedSql, placeholderKeyValues, BATCH_ID_PATTERN);
+            TabularData queryResultData = relationalExecutionHelper.executeQueryAndGetResultsAsTabularData(enrichedSql);
+            if (!queryResultData.data().isEmpty())
             {
-                resultSetList.add(new TabularData(queryResult));
+                resultSetList.add(queryResultData);
             }
         }
         return resultSetList;

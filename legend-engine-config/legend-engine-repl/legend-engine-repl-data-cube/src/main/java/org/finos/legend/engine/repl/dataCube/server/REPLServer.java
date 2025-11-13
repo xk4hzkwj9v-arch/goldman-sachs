@@ -81,12 +81,15 @@ public class REPLServer
                 .withKeyValue("/repl/", new DataCubeInfrastructure.StaticContent())
                 .withKeyValue("/api/dataCube/infrastructureInfo", new DataCubeInfrastructure.GridLicenseKey())
                 .withKeyValue("/api/dataCube/typeahead", new DataCubeQueryBuilder.QueryTypeahead())
-                .withKeyValue("/api/dataCube/parseQuery", new DataCubeQueryBuilder.ParseQuery())
-                .withKeyValue("/api/dataCube/getQueryCode", new DataCubeQueryBuilder.GetQueryCode())
-                .withKeyValue("/api/dataCube/getQueryCode/batch", new DataCubeQueryBuilder.GetQueryCodeBatch())
+                .withKeyValue("/api/dataCube/documentation/pct", new DataCubeInfrastructure.Documentation_PCT())
+                .withKeyValue("/api/dataCube/parseValueSpecification", new DataCubeQueryBuilder.ParseValueSpecification())
+                .withKeyValue("/api/dataCube/getValueSpecificationCode", new DataCubeQueryBuilder.GetValueSpecificationCode())
+                .withKeyValue("/api/dataCube/getValueSpecificationCode/batch", new DataCubeQueryBuilder.GetValueSpecificationCodeBatch())
                 .withKeyValue("/api/dataCube/getBaseQuery", new DataCubeQueryBuilder.GetBaseQuery())
                 .withKeyValue("/api/dataCube/getRelationReturnType", new DataCubeQueryBuilder.GetRelationReturnType())
+                .withKeyValue("/api/dataCube/getRelationReturnType/code", new DataCubeQueryBuilder.GetQueryCodeRelationReturnType())
                 .withKeyValue("/api/dataCube/executeQuery", new DataCubeQueryExecutor.ExecuteQuery())
+                .withKeyValue("/api/dataCube/getExecutionPlan", new DataCubeQueryExecutor.GetExecutionPlan())
                 .keyValuesView().collect(config -> server.createContext(config.getOne(), config.getTwo().getHandler(this.state))).toList();
 
         // CORS filter

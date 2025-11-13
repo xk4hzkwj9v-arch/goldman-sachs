@@ -29,7 +29,7 @@ import org.finos.legend.engine.language.pure.grammar.to.extension.ContentWithTyp
 import org.finos.legend.engine.language.pure.grammar.to.extension.PureGrammarComposerExtension;
 import org.finos.legend.engine.protocol.pure.v1.model.context.PackageableElementPointer;
 import org.finos.legend.engine.protocol.pure.v1.model.data.EmbeddedData;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.connection.Connection;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapper.*;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.AssociationMapping;
@@ -246,6 +246,7 @@ public class RelationalGrammarComposerExtension implements IRelationalGrammarCom
                                 context.getIndentationString() + getTabString(baseIndentation + 1) + "specification: " + specification + ";\n" +
                                         context.getIndentationString() + getTabString(baseIndentation + 1) + "auth: " + authenticationStrategy + ";\n"
                         )) +
+                        (relationalDatabaseConnection.queryTimeOutInSeconds != null ? (context.getIndentationString() + getTabString(baseIndentation + 1) + "queryTimeOutInSeconds: " + String.valueOf(relationalDatabaseConnection.queryTimeOutInSeconds) + ";\n") : "") +
                         (postProcessors != null
                                 ? context.getIndentationString() + getTabString(baseIndentation + 1) + postProcessors
                                 : "") +
@@ -280,6 +281,13 @@ public class RelationalGrammarComposerExtension implements IRelationalGrammarCom
         {
             builder.append(nonEmpty ? "\n" : "");
             builder.append(LazyIterate.collect(defaultSchema.tables, table -> HelperRelationalGrammarComposer.renderDatabaseTable(table, 1, context)).makeString("\n"));
+            builder.append("\n");
+            nonEmpty = true;
+        }
+        if (defaultSchema != null && !defaultSchema.tabularFunctions.isEmpty())
+        {
+            builder.append(nonEmpty ? "\n" : "");
+            builder.append(LazyIterate.collect(defaultSchema.tabularFunctions, tabularFunction -> HelperRelationalGrammarComposer.renderDatabaseTabularFunction(tabularFunction, 1, context)).makeString("\n"));
             builder.append("\n");
             nonEmpty = true;
         }

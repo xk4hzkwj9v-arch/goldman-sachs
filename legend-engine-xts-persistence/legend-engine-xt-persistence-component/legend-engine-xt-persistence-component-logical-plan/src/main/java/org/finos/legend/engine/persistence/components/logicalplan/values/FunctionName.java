@@ -43,5 +43,8 @@ public enum FunctionName
     TO_VARIANT,
     TO_JSON,
     CONVERT,
-    STRUCT;
+    STRUCT,
+    CONCAT,
+    JSON_EXTRACT_PATH_TEXT,
+    APPROX_COUNT_DISTINCT;
 }

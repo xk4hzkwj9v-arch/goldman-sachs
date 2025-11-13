@@ -35,6 +35,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.Collections;
 
 public class TestRelationalCompilationFromGrammar extends TestCompilationFromGrammar.TestCompilationFromGrammarTestSuite
 {
@@ -1150,6 +1151,106 @@ public class TestRelationalCompilationFromGrammar extends TestCompilationFromGra
 
     }
 
+    @Test
+    public void testRelationalMappingToTabularFunc()
+    {
+        Pair<PureModelContextData, PureModel> res = test("Class simple::Person\n" +
+                "{\n" +
+                "  firstName: String[1];\n" +
+                "  lastName: String[1];\n" +
+                "  age: Integer[1];\n" +
+                "}\n" +
+                "\n" +
+                "Class simple::Firm\n" +
+                "{\n" +
+                "  employees: simple::Person[*];\n" +
+                "  legalName: String[1];\n" +
+                "}\n" +
+                "\n" +
+                "Enum simple::GeographicEntityType\n" +
+                "{\n" +
+                "  CITY,\n" +
+                "  COUNTRY,\n" +
+                "  REGION\n" +
+                "}\n" +
+                "\n" +
+                "\n" +
+                "###Relational\n" +
+                "Database simple::dbInc\n" +
+                "(\n" +
+                "  TabularFunction personFunction\n" +
+                "  (\n" +
+                "    ID INTEGER PRIMARY KEY,\n" +
+                "    FIRSTNAME VARCHAR(200),\n" +
+                "    LASTNAME VARCHAR(200),\n" +
+                "    AGE INTEGER,\n" +
+                "    ADDRESSID INTEGER,\n" +
+                "    FIRMID INTEGER,\n" +
+                "    MANAGERID INTEGER\n" +
+                "  )\n" +
+                "  Table firmTable\n" +
+                "  (\n" +
+                "    ID INTEGER PRIMARY KEY,\n" +
+                "    LEGALNAME VARCHAR(200),\n" +
+                "    ADDRESSID INTEGER,\n" +
+                "    CEOID INTEGER\n" +
+                "  )\n" +
+
+                "    View FirmView\n" +
+                "    (\n" +
+                "        id: firmTable.ID PRIMARY KEY, \n" +
+                "        legal:  firmTable.LEGALNAME\n" +
+                "\n" +
+                "   )\n" +
+                "  Join Firm_FirmView(firmTable.ID = FirmView.id)\n" +
+                "  Join Firm_Person(firmTable.ID = personFunction.FIRMID)\n" +
+                ")\n" +
+                "\n" +
+                "\n" +
+                "###Mapping\n" +
+                "Mapping simple::simpleRelationalMappingInc\n" +
+                "(\n" +
+                "  simple::Person[simple_Person]: Relational\n" +
+                "  {\n" +
+                "    firstName: [simple::dbInc]personFunction.FIRSTNAME,\n" +
+                "    lastName: [simple::dbInc]personFunction.LASTNAME,\n" +
+                "    age: [simple::dbInc]personFunction.AGE\n" +
+                "  }\n" +
+                "  simple::Firm[simple_Firm]: Relational\n" +
+                "  {\n" +
+                "    ~mainTable [simple::dbInc]firmTable\n" +
+                "    legalName: [simple::dbInc]firmTable.LEGALNAME,\n" +
+                "    employees: [simple::dbInc]@Firm_Person\n" +
+                "  }\n" +
+                "\n" +
+                "  simple::GeographicEntityType: EnumerationMapping GE\n" +
+                "  {\n" +
+                "    CITY: [1]\n" +
+                "  }\n" +
+                ")");
+
+        // user has not defined mainTable
+        test("Class model::Person {\n" +
+                "   name:String[1];\n" +
+                "}\n" +
+                "###Relational\n" +
+                "Database model::store::db\n" +
+                "(\n" +
+                "   Table myTable(name VARCHAR(200))\n" +
+                ")\n" +
+                "###Mapping\n" +
+                "Mapping \n" +
+                "model::mapping::myMap\n" +
+                "(\n" +
+                "   model::Person: Relational\n" +
+                "   {\n" +
+                "      name : [model::store::db]myTable.name\n" +
+                "   }\n" +
+                ")"
+        );
+
+
+    }
 
     @Test
     public void testMappingWithSourceTargetID()
@@ -2761,4 +2862,86 @@ public class TestRelationalCompilationFromGrammar extends TestCompilationFromGra
                 "  }\n" +
                 ")\n");
     }
+
+    @Test
+    public void testFilterFromNonIncludedDatabase()
+    {
+        test("###Relational\n" +
+                "Database app::myDb\n" +
+                "(\n" +
+                "    include app::dbInc\n" +
+                "    Table myTable(EVENT_ID INT PRIMARY KEY, trade_id INT, eventType VARCHAR(10), eventDate DATE, person_id INT)\n" +
+                "    View myView\n" +
+                "    (\n" +
+                "       maxTradeEventDate : max(myTable.eventDate)\n" +
+                "    )\n" +
+                "    Filter EventFilter(myTable.eventType = 'myevent')\n" +
+                ")\n\n" +
+                "Database app::dbInc\n" +
+                "(\n" +
+                "    Table tradeEventTable(EVENT_ID INT PRIMARY KEY, trade_id INT, eventType VARCHAR(10), eventDate DATE, person_id INT)\n" +
+                "    View tradeEventViewMaxTradeEventDate\n" +
+                "    (\n" +
+                "       ~filter [app::myDb]EventFilter\n" +
+                "       maxTradeEventDate : max(tradeEventTable.eventDate)\n" +
+                "    )\n" +
+                ")");
+    }
+
+    @Test
+    public void testDuplicateNameForJoins()
+    {
+        test("###Relational\n" +
+                "Database simple::dbInc\n" +
+                "(\n" +
+                "  Table personTable\n" +
+                "  (\n" +
+                "    ID INTEGER PRIMARY KEY,\n" +
+                "    FIRSTNAME VARCHAR(200),\n" +
+                "    LASTNAME VARCHAR(200),\n" +
+                "    AGE INTEGER,\n" +
+                "    ADDRESSID INTEGER,\n" +
+                "    FIRMID INTEGER,\n" +
+                "    MANAGERID INTEGER\n" +
+                "  )\n" +
+                "  Table firmTable\n" +
+                "  (\n" +
+                "    ID INTEGER PRIMARY KEY,\n" +
+                "    LEGALNAME VARCHAR(200),\n" +
+                "    ADDRESSID INTEGER,\n" +
+                "    CEOID INTEGER\n" +
+                "  )\n" +
+                "  Join Firm_Person(firmTable.ID = personTable.FIRMID)\n" +
+                "  Join Firm_Person(firmTable.ADDRESSID = personTable.ADDRESSID)\n" +
+                ")", null, Arrays.asList("COMPILATION error at [21:3-53]: Found joins with duplicate names: Firm_Person", "COMPILATION error at [22:3-63]: Found joins with duplicate names: Firm_Person"));
+    }
+
+    @Test
+    public void testDuplicateNameForFilters()
+    {
+        test("###Relational\n" +
+                "Database simple::dbInc\n" +
+                "(\n" +
+                "  Table personTable\n" +
+                "  (\n" +
+                "    ID INTEGER PRIMARY KEY,\n" +
+                "    FIRSTNAME VARCHAR(200),\n" +
+                "    LASTNAME VARCHAR(200),\n" +
+                "    AGE INTEGER,\n" +
+                "    ADDRESSID INTEGER,\n" +
+                "    FIRMID INTEGER,\n" +
+                "    MANAGERID INTEGER\n" +
+                "  )\n" +
+                "  Table firmTable\n" +
+                "  (\n" +
+                "    ID INTEGER PRIMARY KEY,\n" +
+                "    LEGALNAME VARCHAR(200),\n" +
+                "    ADDRESSID INTEGER,\n" +
+                "    CEOID INTEGER\n" +
+                "  )\n" +
+                "  Filter FirmFilter(firmTable.LEGALNAME = 'myevent')\n" +
+                "  Filter FirmFilter(firmTable.ADDRESSID = 1)\n" +
+                ")", null, Arrays.asList("COMPILATION error at [21:3-52]: Found filters with duplicate names: FirmFilter", "COMPILATION error at [22:3-44]: Found filters with duplicate names: FirmFilter"));
+    }
+
 }

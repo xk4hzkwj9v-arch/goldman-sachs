@@ -95,12 +95,13 @@ public class Client
         this.state = new ModelState(this.legendInterface, this.replExtensions);
         this.terminal = TerminalBuilder.terminal();
         this.homeDirectory = homeDirectory;
-
         this.documentation = DocumentationGeneration.buildDocumentation();
+
         this.initialize();
         replExtensions.forEach(e -> e.initialize(this));
 
-        this.printDebug("[DEV] Legend REPL v" + DeploymentStateAndVersions.sdlc.buildVersion + " (" + DeploymentStateAndVersions.sdlc.commitIdAbbreviated + ")");
+        this.printDebug("[DEV] REPL v" + DeploymentStateAndVersions.sdlc.buildVersion + " (" + DeploymentStateAndVersions.sdlc.commitIdAbbreviated + ")");
+        this.printDebug("[DEV] REPL dir: " + this.getHomeDir().toUri());
         if (System.getProperty("legend.repl.initializationMessage") != null)
         {
             this.printDebug(StringEscapeUtils.unescapeJava(System.getProperty("legend.repl.initializationMessage")));
@@ -118,12 +119,11 @@ public class Client
                                 new Debug(this),
                                 new Doc(this),
                                 new Graph(this),
+                                new PromoteRelationToModel(this),
                                 new Execute(this)
                         )
                 );
-
         this.commands.add(0, new Help(this, this.commands));
-
         this.reader = LineReaderBuilder.builder()
                 .terminal(terminal)
                 // Configure history file
@@ -149,10 +149,21 @@ public class Client
                 .completer(new JLine3Completer(this.commands))
                 .build();
 
-        this.println("Warming up...");
-        this.terminal.flush();
-        ((Execute) this.commands.getLast()).execute("1+1");
-        this.println("Ready!\n");
+        try
+        {
+            replExtensions.forEach(e -> e.postInitialize(this));
+
+            this.println("Warming up...");
+            this.terminal.flush();
+            ((Execute) this.commands.getLast()).execute("1+1");
+            this.println("Ready!\n");
+        }
+        catch (Exception exception)
+        {
+            this.printError("Failed to initialize REPL. Error:\n" + exception.getMessage());
+            // NOTE: we let people continue even if the warm-up failed, in order to let them
+            // debug the issue or take some measures to recover
+        }
     }
 
     private void initialize()
@@ -327,6 +338,11 @@ public class Client
         {
             // ignore
         }
+    }
+
+    public Documentation getDocumentation()
+    {
+        return this.documentation;
     }
 
     public MutableList<AdapterKey> getDocumentationAdapterKeys()

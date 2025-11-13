@@ -44,6 +44,7 @@ import org.finos.legend.engine.language.hostedService.grammar.from.HostedService
 import org.finos.legend.engine.language.hostedService.grammar.to.HostedServiceGrammarComposer;
 import org.finos.legend.engine.language.memsqlFunction.grammar.from.MemSqlFunctionGrammarParserExtension;
 import org.finos.legend.engine.language.memsqlFunction.grammar.to.MemSqlFunctionGrammarComposer;
+import org.finos.legend.engine.language.functionActivator.grammar.postDeployment.to.PostDeploymentActionGrammarComposer;
 import org.finos.legend.engine.language.pure.compiler.toPureGraph.PureModel;
 import org.finos.legend.engine.language.pure.compiler.toPureGraph.extension.CompilerExtension;
 import org.finos.legend.engine.language.pure.dsl.authentication.grammar.from.AuthenticationGrammarParserExtension;
@@ -93,7 +94,7 @@ import org.finos.legend.engine.protocol.bigqueryFunction.metamodel.BigQueryFunct
 import org.finos.legend.engine.protocol.hostedService.metamodel.HostedServiceProtocolExtension;
 import org.finos.legend.engine.protocol.memsqlFunction.metamodel.MemSqlFunctionProtocolExtension;
 import org.finos.legend.engine.protocol.pure.v1.extension.ProtocolSubTypeInfo;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
 import org.finos.legend.engine.shared.core.identity.Identity;
 import org.finos.legend.pure.code.core.ElasticsearchLegendPureCoreExtension;
 import org.finos.legend.engine.language.stores.elasticsearch.v7.to.ElasticsearchGrammarComposerExtension;
@@ -378,6 +379,7 @@ public class TestExtensions
                 .with(DataSpaceGrammarComposerExtension.class)
                 .with(SnowflakeAppGrammarComposer.class)
                 .with(HostedServiceGrammarComposer.class)
+                .with(PostDeploymentActionGrammarComposer.class)
                 .with(BigQueryFunctionGrammarComposer.class)
                 .with(MemSqlFunctionGrammarComposer.class)
                 .with(DiagramGrammarComposerExtension.class)
@@ -416,6 +418,17 @@ public class TestExtensions
                 .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.DataSpaceCompilerExtension.class)
                 .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.TextCompilerExtension.class)
                 .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.CoreCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.ProfileCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.EnumerationCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.ClassCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.MeasureCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.AssociationCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.FunctionCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.MappingCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.PackageableRuntimeCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.PackageableConnectionCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.SectionIndexCompilerExtension.class)
+                .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.DataElementCompilerExtension.class)
                 .with(org.finos.legend.engine.language.pure.dsl.generation.compiler.toPureGraph.GenerationCompilerExtensionImpl.class)
                 .with(org.finos.legend.engine.language.pure.dsl.service.compiler.toPureGraph.ServiceCompilerExtensionImpl.class)
                 .with(org.finos.legend.engine.language.pure.compiler.toPureGraph.ExternalFormatCompilerExtension.class)
@@ -521,6 +534,7 @@ public class TestExtensions
                 .with("core_analytics_binding")
                 .with("core_analytics_class")
                 .with("core_analytics_function")
+                .with("core_analytics_test_coverage")
                 .with("core_analytics_lineage")
                 .with("core_analytics_mapping")
                 .with("core_analytics_search")
@@ -538,17 +552,18 @@ public class TestExtensions
                 .with("core_external_format_arrow")
                 .with("core_external_query_graphql")
                 .with("core_external_query_graphql_metamodel")
-                .with("core_external_query_sql_metamodel")
+                .with("core_external_store_relational_postgres_sql_model")
+                .with("core_external_compiler")
+                .with("core_external_language_daml")
+                .with("core_external_language_haskell")
                 .with("core_function_activator")
                 .with("core_functions_standard")
                 .with("core_functions_relation")
                 .with("core_functions_json")
-                .with("core_external_compiler")
                 .with("core_persistence")
-                .with("core_external_language_daml")
-                .with("core_external_language_haskell")
                 .with("core_persistence_cloud")
                 .with("core_persistence_relational")
+                .with("core_precise_primitives")
                 .with("core_relational")
                 .with("core_relational_bigquery")
                 .with("core_relational_spanner")
@@ -571,6 +586,8 @@ public class TestExtensions
                 .with("core_hostedservice")
                 .with("core_text_metamodel")
                 .with("core_external_language_java")
+                .with("core_external_language_java_conventions_essential")
+                .with("core_external_language_java_conventions_standard")
                 .with("core_java_platform_binding")
                 .with("core_java_platform_binding_external_format")
                 .with("core_relational_java_platform_binding")
@@ -582,6 +599,10 @@ public class TestExtensions
                 .with("core_elasticsearch_seven_metamodel")
                 .with("core_nonrelational_mongodb")
                 .with("core_nonrelational_mongodb_java_platform_binding")
+                .with("core_external_store_relational_sql_planning")
+                .with("core_external_store_relational_sql_dialect_translation")
+                .with("core_external_store_relational_sql_dialect_translation_duckdb")
+                .with("core_external_store_relational_postgres_sql_parser")
                 ;
     }
 }

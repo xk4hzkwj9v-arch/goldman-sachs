@@ -18,6 +18,7 @@ import org.finos.legend.engine.persistence.components.common.FileFormatType;
 import org.finos.legend.engine.persistence.components.common.StatisticName;
 import org.finos.legend.engine.persistence.components.executor.Executor;
 import org.finos.legend.engine.persistence.components.ingestmode.BulkLoad;
+import org.finos.legend.engine.persistence.components.ingestmode.IngestMode;
 import org.finos.legend.engine.persistence.components.ingestmode.NoOp;
 import org.finos.legend.engine.persistence.components.ingestmode.NontemporalSnapshot;
 import org.finos.legend.engine.persistence.components.ingestmode.UnitemporalDelta;
@@ -43,7 +44,9 @@ import org.finos.legend.engine.persistence.components.relational.api.DatasetInge
 import org.finos.legend.engine.persistence.components.relational.api.DatasetIngestResults;
 import org.finos.legend.engine.persistence.components.relational.api.DryRunResult;
 import org.finos.legend.engine.persistence.components.relational.api.ErrorCategory;
+import org.finos.legend.engine.persistence.components.relational.api.ExceptionSafeIngestStageCallBack;
 import org.finos.legend.engine.persistence.components.relational.api.IngestStage;
+import org.finos.legend.engine.persistence.components.relational.api.IngestStageCallBack;
 import org.finos.legend.engine.persistence.components.relational.api.IngestStageResult;
 import org.finos.legend.engine.persistence.components.relational.api.IngestStatus;
 import org.finos.legend.engine.persistence.components.relational.api.RelationalMultiDatasetIngestor;
@@ -59,13 +62,9 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.*;
 import java.util.stream.Collectors;
 
 import static org.finos.legend.engine.persistence.components.TestUtils.appendTimeName;
@@ -234,7 +233,8 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
 
         // Run ingestion
         ingestor.init(datasetIngestDetails, JdbcConnection.of(h2Sink.connection()));
-        ingestor.create();
+        // No impact of re-init
+        ingestor.create(Optional.of(10L));
         actual = ingestor.ingest();
 
         // Verify results
@@ -365,6 +365,25 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
         // Register UDF
         H2DigestUtil.registerMD5Udf(h2Sink, digestUDF);
 
+        // Prepare for testing callbacks
+        IncrementalClock incrementalClock = new IncrementalClock(fixedExecutionZonedDateTime1.toInstant(), ZoneOffset.UTC, 1000);
+        List<Event> events = new ArrayList<>();
+        List<Event> expectedEvents = new ArrayList<>();
+        IngestStageCallBack ingestStageCallBack = new ExceptionSafeIngestStageCallBack(new IngestStageCallBack()
+        {
+            @Override
+            public void onStageStart(String datasetName, long batchId, IngestMode ingestMode, Instant stageStartInstant)
+            {
+                incrementalClock.instant();
+            }
+
+            @Override
+            public void onStageSuccess(String datasetName, long batchId, IngestMode ingestMode, List<IngestStageResult> ingestStageResults)
+            {
+                incrementalClock.instant();
+                events.add(new Event(datasetName, batchId, ingestMode instanceof BulkLoad));
+            }
+        });
 
 
         // Batch 1
@@ -374,13 +393,14 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
             .ingestRequestId(requestId1)
             .caseConversion(CaseConversion.TO_UPPER)
             .executionTimestampClock(fixedClock_2000_01_01)
+            .ingestStageCallBack(ingestStageCallBack)
             .build();
 
         List<DatasetIngestDetails> datasetIngestDetails = configureForTest2("src/test/resources/data/multi-dataset/set2/input/file1_for_dataset1.csv", "src/test/resources/data/multi-dataset/set2/input/file1_for_dataset2.csv");
 
         // Run ingestion
         ingestor.init(datasetIngestDetails, JdbcConnection.of(h2Sink.connection()));
-        ingestor.create();
+        ingestor.create(Optional.of(10L));
         List<DatasetIngestResults> actual = ingestor.ingest();
 
         // Verify results
@@ -392,13 +412,13 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
         List<DatasetIngestResults> expected = new ArrayList<>();
         expected.add(DatasetIngestResults.builder()
             .dataset(dataset1)
-            .batchId(1L)
+            .batchId(11L)
             .ingestRequestId(requestId1)
             .addAllIngestStageResults(Arrays.asList(ingestStageResult1ForDataset1, ingestStageResult2ForDataset1))
             .build());
         expected.add(DatasetIngestResults.builder()
             .dataset(dataset2)
-            .batchId(1L)
+            .batchId(11L)
             .ingestRequestId(requestId1)
             .addAllIngestStageResults(Arrays.asList(ingestStageResult1ForDataset2, ingestStageResult2ForDataset2))
             .build());
@@ -417,8 +437,13 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
                 Arrays.stream(new String[]{idName, nameName, incomeName, startTimeName, expiryDateName, versionName, digestName, batchIdInName, batchIdOutName}).map(String::toUpperCase).toArray(String[]::new),
                 Arrays.stream(new String[]{idName, nameName, ratingName, startTimeName, versionName, digestName, batchIdName}).map(String::toUpperCase).toArray(String[]::new),
                 Arrays.stream(new String[]{idName, nameName, ratingName, startTimeName, versionName, digestName, batchIdInName, batchIdOutName}).map(String::toUpperCase).toArray(String[]::new)));
-
-
+        // Verify callbacks
+        Assertions.assertEquals("FixedClock[2000-01-01T00:00:08Z,Z,1000]", incrementalClock.toString());
+        expectedEvents.add(new Event(dataset1, 11, true));
+        expectedEvents.add(new Event(dataset1, 11, false));
+        expectedEvents.add(new Event(dataset2, 11, true));
+        expectedEvents.add(new Event(dataset2, 11, false));
+        Assertions.assertEquals(expectedEvents, events);
 
         // Batch 2 (empty batch)
         ingestor = RelationalMultiDatasetIngestor.builder()
@@ -433,7 +458,8 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
 
         // Run ingestion
         ingestor.init(datasetIngestDetails, JdbcConnection.of(h2Sink.connection()));
-        ingestor.create();
+        // There should not be any impact of re-init
+        ingestor.create(Optional.of(20L));
         actual = ingestor.ingest();
 
         // Verify results
@@ -445,13 +471,13 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
         expected = new ArrayList<>();
         expected.add(DatasetIngestResults.builder()
             .dataset(dataset1)
-            .batchId(2L)
+            .batchId(12L)
             .ingestRequestId(requestId2)
             .addAllIngestStageResults(Arrays.asList(ingestStageResult1ForDataset1, ingestStageResult2ForDataset1))
             .build());
         expected.add(DatasetIngestResults.builder()
             .dataset(dataset2)
-            .batchId(2L)
+            .batchId(12L)
             .ingestRequestId(requestId2)
             .addAllIngestStageResults(Arrays.asList(ingestStageResult1ForDataset2, ingestStageResult2ForDataset2))
             .build());
@@ -498,13 +524,13 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
         expected = new ArrayList<>();
         expected.add(DatasetIngestResults.builder()
             .dataset(dataset1)
-            .batchId(3L)
+            .batchId(13L)
             .ingestRequestId(requestId3)
             .addAllIngestStageResults(Arrays.asList(ingestStageResult1ForDataset1, ingestStageResult2ForDataset1))
             .build());
         expected.add(DatasetIngestResults.builder()
             .dataset(dataset2)
-            .batchId(3L)
+            .batchId(13L)
             .ingestRequestId(requestId3)
             .addAllIngestStageResults(Arrays.asList(ingestStageResult1ForDataset2, ingestStageResult2ForDataset2))
             .build());
@@ -1161,5 +1187,34 @@ public class RelationalMultiDatasetIngestorTest extends BaseTest
         errorDetails.put(DataError.COLUMN_NAME, columnName);
         errorDetails.put(DataError.RECORD_NUMBER, recordNumber);
         return errorDetails;
+    }
+
+    public static class Event
+    {
+        String dataset;
+        long batchId;
+        boolean isBulkLoad;
+
+        public Event(String dataset, long batchId, boolean isBulkLoad)
+        {
+            this.dataset = dataset;
+            this.batchId = batchId;
+            this.isBulkLoad = isBulkLoad;
+        }
+
+        @Override
+        public boolean equals(Object o)
+        {
+            if (this == o)
+            {
+                return true;
+            }
+            if (o == null || getClass() != o.getClass())
+            {
+                return false;
+            }
+            Event event = (Event) o;
+            return batchId == event.batchId && isBulkLoad == event.isBulkLoad && Objects.equals(dataset, event.dataset);
+        }
     }
 }

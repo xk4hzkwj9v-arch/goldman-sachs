@@ -15,9 +15,11 @@
 package org.finos.legend.engine.protocol.hostedService.deployment;
 
 import org.finos.legend.engine.protocol.functionActivator.deployment.FunctionActivatorArtifact;
+import org.finos.legend.engine.protocol.functionActivator.postDeployment.ActionContent;
 import org.finos.legend.engine.protocol.hostedService.deployment.model.GenerationInfo;
 import org.finos.legend.engine.protocol.pure.v1.model.context.AlloySDLC;
 import org.finos.legend.engine.protocol.pure.v1.model.context.PureModelContext;
+import java.util.List;
 
 public class HostedServiceArtifact extends FunctionActivatorArtifact
 {
@@ -27,17 +29,23 @@ public class HostedServiceArtifact extends FunctionActivatorArtifact
 
     }
 
-    public HostedServiceArtifact(String pattern, GenerationInfo info, AlloySDLC sdlc)
+    public HostedServiceArtifact(String pattern, GenerationInfo info, String ownership, AlloySDLC sdlc)
     {
-        this.content = new HostedServiceContent(pattern, info);
+        this.content = new HostedServiceContent(pattern, info, ownership);
         this.version = sdlc != null ? getVersionInfo(sdlc) : null;
     }
 
-    public HostedServiceArtifact(String pattern, GenerationInfo info, PureModelContext serviceData, AlloySDLC sdlc)
+    public HostedServiceArtifact(String pattern, GenerationInfo info, PureModelContext serviceData, String ownership, AlloySDLC sdlc)
     {
-        this.content = new HostedServiceContent(pattern, info, serviceData);
+        this.content = new HostedServiceContent(pattern, info, serviceData, ownership);
         this.version = sdlc != null ? getVersionInfo(sdlc) : null;
     }
 
+    public HostedServiceArtifact(String pattern, GenerationInfo info, PureModelContext serviceData, String ownership, List<ActionContent> actions, AlloySDLC sdlc)
+    {
+        this.content = new HostedServiceContent(pattern, info, serviceData, ownership);
+        this.version = sdlc != null ? getVersionInfo(sdlc) : null;
+        this.actions = actions;
+    }
 
 }

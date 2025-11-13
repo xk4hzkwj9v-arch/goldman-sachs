@@ -15,9 +15,9 @@
 package org.finos.legend.engine.protocol.functionActivator.metamodel;
 
 import org.finos.legend.engine.protocol.pure.v1.model.context.PackageableElementPointer;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.StereotypePtr;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.TaggedValue;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.extension.StereotypePtr;
+import org.finos.legend.engine.protocol.pure.m3.extension.TaggedValue;
 
 import java.util.Collections;
 import java.util.List;
@@ -32,4 +32,5 @@ public abstract class FunctionActivator extends PackageableElement
     public PackageableElementPointer function;
     public DeploymentConfiguration activationConfiguration;
     public Ownership ownership;
+    public List<PostDeploymentAction> actions = Collections.emptyList();
 }

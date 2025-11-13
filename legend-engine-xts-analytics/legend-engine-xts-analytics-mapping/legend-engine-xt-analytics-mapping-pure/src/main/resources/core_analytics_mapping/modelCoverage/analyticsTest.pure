@@ -37,15 +37,18 @@ function <<meta::pure::profiles::test.Test>> meta::analytics::mapping::modelCove
   // embedded relational mapping
   assertContains($mappedEntityForFirm.properties.name, 'employees');
   assertContains($result.mappedEntities.path, $mappedEntityForFirm.properties->filter(p|$p.name == 'employees')->toOne()->cast(@EntityMappedProperty).entityPath);
+
+  let mappedEntityForLegalEntity = $result.mappedEntities->filter(mp|$mp.path == 'meta::analytics::mapping::modelCoverage::test::LegalEntity');
+  assert($mappedEntityForLegalEntity.properties->size() == 2);
 }
 
 function <<meta::pure::profiles::test.Test>> meta::analytics::mapping::modelCoverage::test::testSimpleRelationalInheritanceMappingCoverage():Boolean[1]
 {
   let result = meta::analytics::mapping::modelCoverage::test::generateModelCoverageAnalytics(meta::analytics::mapping::modelCoverage::test::sampleRelationalMapping);
   let mappedEntityForLegalEntity = $result.mappedEntities->filter(mp|$mp.path == 'meta::analytics::mapping::modelCoverage::test::LegalEntity');
-  assert($mappedEntityForLegalEntity.properties->size() == 4);
+  assert($mappedEntityForLegalEntity.properties->size() == 2);
   assertContains($mappedEntityForLegalEntity.properties->filter(p|$p->instanceOf(EntityMappedProperty))->cast(@EntityMappedProperty).entityPath, '@meta::analytics::mapping::modelCoverage::test::Firm');
-  assertContains($mappedEntityForLegalEntity.properties->filter(p|$p->instanceOf(EntityMappedProperty))->cast(@EntityMappedProperty).entityPath, 'meta_analytics_mapping_modelCoverage_test_Firm_employees');
+  assertContains($mappedEntityForLegalEntity.properties->filter(p|$p->instanceOf(EntityMappedProperty))->cast(@EntityMappedProperty).entityPath, 'meta::analytics::mapping::modelCoverage::test::Address');
 }
 
 function <<meta::pure::profiles::test.Test>> meta::analytics::mapping::modelCoverage::test::testSimpleRelationalUnionMappingCoverage():Boolean[1]
@@ -71,6 +74,12 @@ function <<meta::pure::profiles::test.Test>> meta::analytics::mapping::modelCove
   let mappedEntityForTargetStreet = $result.mappedEntities->filter(mp|$mp.path == 'meta::analytics::mapping::modelCoverage::test::_Street');
   assert($mappedEntityForTargetStreet.properties->size() == 1);
   assertContains($mappedEntityForTargetStreet.properties.name, 'streetName');
+}
+
+function <<meta::pure::profiles::test.Test>> meta::analytics::mapping::modelCoverage::test::testSimpleM2MMappingPrimitiveSourceCoverage():Boolean[1]
+{
+  let result = meta::analytics::mapping::modelCoverage::test::generateModelCoverageAnalytics(meta::analytics::mapping::modelCoverage::test::sampleModelToModelMappingPrimitiveSource);
+  assert($result.mappedEntities->size() == 2);
 }
 
 //-----------------------Test Auto Mapped Properties -----------------------
@@ -351,6 +360,21 @@ Class meta::analytics::mapping::modelCoverage::test::_Street
   streetName: String[1];
 }
 
+Class meta::analytics::mapping::modelCoverage::test::SourcePrimitiveType 
+{
+  d : StrictDate[1];
+}
+
+Class meta::analytics::mapping::modelCoverage::test::Target 
+{
+  w : meta::analytics::mapping::modelCoverage::test::Wrapper[1];
+}
+
+Class meta::analytics::mapping::modelCoverage::test::Wrapper 
+{
+  d : StrictDate[1];
+}
+
 
 
 ###Mapping
@@ -443,5 +467,21 @@ Mapping meta::analytics::mapping::modelCoverage::test::sampleModelToModelMapping
   {
     ~src meta::analytics::mapping::modelCoverage::test::Street
     streetName: $src.streetName + '1'
+  }
+)
+
+###Mapping 
+Mapping meta::analytics::mapping::modelCoverage::test::sampleModelToModelMappingPrimitiveSource 
+(
+  *meta::analytics::mapping::modelCoverage::test::Target : Pure 
+  {
+    ~src meta::analytics::mapping::modelCoverage::test::SourcePrimitiveType 
+    w : $src.d
+  }
+
+  *meta::analytics::mapping::modelCoverage::test::Wrapper : Pure 
+  {
+    ~src StrictDate
+    d : $src
   }
 )

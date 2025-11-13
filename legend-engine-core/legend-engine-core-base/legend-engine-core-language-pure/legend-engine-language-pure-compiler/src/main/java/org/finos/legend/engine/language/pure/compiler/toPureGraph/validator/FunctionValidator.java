@@ -22,7 +22,7 @@ import org.finos.legend.engine.language.pure.compiler.toPureGraph.PureModel;
 import org.finos.legend.engine.protocol.pure.v1.model.SourceInformation;
 import org.finos.legend.engine.protocol.pure.v1.model.context.EngineErrorType;
 import org.finos.legend.engine.protocol.pure.v1.model.context.PureModelContextData;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Function;
+import org.finos.legend.engine.protocol.pure.m3.function.Function;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.function.FunctionTest;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.function.FunctionTestSuite;
 import org.finos.legend.engine.shared.core.operational.errorManagement.EngineException;
@@ -51,9 +51,8 @@ public class FunctionValidator
         if (func.tests != null && !func.tests.isEmpty())
         {
             PureModel pureModel = compileContext.pureModel;
-            String packageString = pureModel.buildPackageString(func._package, HelperModelBuilder.getSignature(func));
-            org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition<?> targetFunc = pureModel.getConcreteFunctionDefinition(packageString, func.sourceInformation);
-            for (org.finos.legend.pure.m3.coreinstance.meta.pure.test.Test test: targetFunc._tests())
+            org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.ConcreteFunctionDefinition<?> targetFunc = pureModel.getConcreteFunctionDefinition(func);
+            for (org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.testable.Test test: targetFunc._tests())
             {
                 Root_meta_legend_function_metamodel_FunctionTestSuite metamodelSuite = (Root_meta_legend_function_metamodel_FunctionTestSuite) test;
                 FunctionTestSuite protocolSuite =  ListIterate.detect(func.tests, t -> t.id.equals(metamodelSuite._id()));
@@ -82,7 +81,7 @@ public class FunctionValidator
                 org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.multiplicity.Multiplicity paramValueMultiplicity = paramValue._multiplicity();
                 if (!"Nil".equals(paramValue._genericType()._rawType()))
                 {
-                    HelperModelBuilder.checkCompatibility(context, paramValue._genericType()._rawType(), paramValueMultiplicity, param._genericType()._rawType(), paramMultiplicity, "Parameter value type does not match with parameter type for parameter: '" + param._name() + "'", sourceInformation);
+                    HelperModelBuilder.checkCompatibility(context, paramValue._genericType(), paramValueMultiplicity, param._genericType(), paramMultiplicity, "Parameter value type does not match with parameter type for parameter: '" + param._name() + "'", sourceInformation);
                 }
             }
             else

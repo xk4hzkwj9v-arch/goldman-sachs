@@ -24,15 +24,13 @@ import org.finos.legend.engine.language.pure.grammar.from.PureGrammarParserUtili
 import org.finos.legend.engine.language.pure.grammar.from.antlr4.mapping.MappingParserGrammar;
 import org.finos.legend.engine.language.pure.grammar.from.antlr4.mapping.pureInstanceClassMapping.PureInstanceClassMappingParserGrammar;
 import org.finos.legend.engine.language.pure.grammar.from.domain.DomainParser;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Multiplicity;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.LocalMappingPropertyInfo;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapping.PropertyPointer;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.modelToModel.mapping.PureInstanceClassMapping;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.modelToModel.mapping.PurePropertyMapping;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.ValueSpecification;
+import org.finos.legend.engine.protocol.pure.m3.valuespecification.ValueSpecification;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.Lambda;
 
-import java.util.ArrayList;
 import java.util.Collections;
 
 public class PureInstanceClassMappingParseTreeWalker
@@ -76,7 +74,7 @@ public class PureInstanceClassMappingParseTreeWalker
             // Local property mapping
             purePropertyMapping.localMappingProperty = new LocalMappingPropertyInfo();
             purePropertyMapping.localMappingProperty.type = ctx.type().getText();
-            purePropertyMapping.localMappingProperty.multiplicity = buildMultiplicity(ctx.multiplicity().multiplicityArgument());
+            purePropertyMapping.localMappingProperty.multiplicity = PureGrammarParserUtility.buildMultiplicity(ctx.multiplicity().multiplicityArgument().fromMultiplicity(), ctx.multiplicity().multiplicityArgument().toMultiplicity());
             purePropertyMapping.localMappingProperty.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx.qualifiedName());
         }
 
@@ -111,19 +109,10 @@ public class PureInstanceClassMappingParseTreeWalker
         ValueSpecification valueSpecification = parser.parseCombinedExpression(lambdaString, combineExpressionSourceInformation, this.parserContext);
         // add source parameter
         Lambda lambda = new Lambda();
-        lambda.body = new ArrayList<>();
+        lambda.body = Lists.mutable.empty();
         lambda.body.add(valueSpecification);
         lambda.parameters = Lists.mutable.empty();
         return lambda;
     }
 
-    private static Multiplicity buildMultiplicity(PureInstanceClassMappingParserGrammar.MultiplicityArgumentContext ctx)
-    {
-        String star = "*";
-        Multiplicity m = new Multiplicity();
-        m.lowerBound = Integer.parseInt(ctx.fromMultiplicity() != null ? ctx.fromMultiplicity().getText() : star.equals(ctx.toMultiplicity().getText()) ? "0" : ctx.toMultiplicity().getText());
-        m.setUpperBound(star.equals(ctx.toMultiplicity().getText()) ? null : Integer.parseInt(ctx.toMultiplicity().getText()));
-        return m;
-    }
 }
-

@@ -14,12 +14,6 @@
 
 package org.finos.legend.engine.language.pure.grammar.from.domain;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.function.Consumer;
-
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.RuleContext;
@@ -27,10 +21,9 @@ import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.TerminalNode;
+import org.eclipse.collections.api.factory.Lists;
 import org.eclipse.collections.api.list.ListIterable;
 import org.eclipse.collections.api.list.MutableList;
-import org.eclipse.collections.impl.factory.Lists;
-import org.eclipse.collections.impl.list.mutable.FastList;
 import org.eclipse.collections.impl.utility.Iterate;
 import org.eclipse.collections.impl.utility.ListIterate;
 import org.finos.legend.engine.language.pure.grammar.from.ParseTreeWalkerSourceInformation;
@@ -52,26 +45,27 @@ import org.finos.legend.engine.protocol.pure.v1.model.context.PackageableElement
 import org.finos.legend.engine.protocol.pure.v1.model.context.PackageableElementType;
 import org.finos.legend.engine.protocol.pure.v1.model.data.DataElementReference;
 import org.finos.legend.engine.protocol.pure.v1.model.data.ExternalFormatData;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.AggregationKind;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Association;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Class;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Constraint;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.DefaultValue;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.EnumValue;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Enumeration;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Measure;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Multiplicity;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.function.Function;
+import org.finos.legend.engine.protocol.pure.m3.function.property.AggregationKind;
+import org.finos.legend.engine.protocol.pure.m3.relationship.Association;
+import org.finos.legend.engine.protocol.pure.m3.type.Class;
+import org.finos.legend.engine.protocol.pure.m3.constraint.Constraint;
+import org.finos.legend.engine.protocol.pure.m3.function.property.DefaultValue;
+import org.finos.legend.engine.protocol.pure.m3.type.EnumValue;
+import org.finos.legend.engine.protocol.pure.m3.type.Enumeration;
+import org.finos.legend.engine.protocol.pure.m3.type.Measure;
+import org.finos.legend.engine.protocol.pure.m3.multiplicity.Multiplicity;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.ParameterValue;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Profile;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.ProfileStereotype;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.ProfileTag;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Property;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.QualifiedProperty;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.StereotypePtr;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.TagPtr;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.TaggedValue;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Unit;
+import org.finos.legend.engine.protocol.pure.m3.extension.Profile;
+import org.finos.legend.engine.protocol.pure.m3.extension.ProfileStereotype;
+import org.finos.legend.engine.protocol.pure.m3.extension.ProfileTag;
+import org.finos.legend.engine.protocol.pure.m3.function.property.Property;
+import org.finos.legend.engine.protocol.pure.m3.function.property.QualifiedProperty;
+import org.finos.legend.engine.protocol.pure.m3.extension.StereotypePtr;
+import org.finos.legend.engine.protocol.pure.m3.extension.TagPtr;
+import org.finos.legend.engine.protocol.pure.m3.extension.TaggedValue;
+import org.finos.legend.engine.protocol.pure.m3.type.Unit;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.function.FunctionTest;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.function.FunctionTestSuite;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.function.StoreTestData;
@@ -79,25 +73,36 @@ import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.section
 import org.finos.legend.engine.protocol.pure.v1.model.test.assertion.EqualTo;
 import org.finos.legend.engine.protocol.pure.v1.model.test.assertion.EqualToJson;
 import org.finos.legend.engine.protocol.pure.v1.model.test.assertion.TestAssertion;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.ValueSpecification;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.Variable;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.application.AppliedFunction;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.application.AppliedProperty;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.CBoolean;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.CByteArray;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.CFloat;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.CInteger;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.CLatestDate;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.CString;
+import org.finos.legend.engine.protocol.pure.m3.type.generics.GenericType;
+import org.finos.legend.engine.protocol.pure.v1.model.type.PackageableType;
+import org.finos.legend.engine.protocol.pure.m3.type.Type;
+import org.finos.legend.engine.protocol.pure.m3.relation.Column;
+import org.finos.legend.engine.protocol.pure.m3.relation.RelationType;
+import org.finos.legend.engine.protocol.pure.m3.valuespecification.ValueSpecification;
+import org.finos.legend.engine.protocol.pure.m3.valuespecification.Variable;
+import org.finos.legend.engine.protocol.pure.m3.valuespecification.AppliedFunction;
+import org.finos.legend.engine.protocol.pure.m3.valuespecification.AppliedProperty;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.CBoolean;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.CByteArray;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.CFloat;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.CInteger;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.CLatestDate;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.CString;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.ClassInstance;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.Collection;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.GenericTypeInstance;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.packageableElement.GenericTypeInstance;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.KeyExpression;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.Lambda;
-import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.packageableElement.PackageableElementPtr;
+import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.UnitType;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.classInstance.relation.ColSpec;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.classInstance.relation.ColSpecArray;
 import org.finos.legend.engine.shared.core.operational.errorManagement.EngineException;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
 
 public class DomainParseTreeWalker
 {
@@ -291,7 +296,11 @@ public class DomainParseTreeWalker
 
     private Class visitClass(DomainParserGrammar.ClassDefinitionContext ctx)
     {
-        // TODO: break if use of generics!
+        if (ctx.typeParametersWithContravarianceAndMultiplicityParameters() != null && !ctx.typeParametersWithContravarianceAndMultiplicityParameters().isEmpty())
+        {
+            throw new EngineException("Type and/or multiplicity parameters are not authorized in Legend Engine", walkerSourceInformation.getSourceInformation(ctx.typeParametersWithContravarianceAndMultiplicityParameters()), EngineErrorType.PARSER);
+        }
+
         Class _class = new Class();
         _class._package = ctx.qualifiedName().packagePath() == null ? "" : PureGrammarParserUtility.fromPath(ctx.qualifiedName().packagePath().identifier());
         _class.name = PureGrammarParserUtility.fromIdentifier(ctx.qualifiedName().identifier());
@@ -303,8 +312,8 @@ public class DomainParseTreeWalker
             return new PackageableElementPointer(PackageableElementType.CLASS, path, this.walkerSourceInformation.getSourceInformation(t));
         });
         _class.taggedValues = ctx.taggedValues() == null ? Lists.mutable.empty() : this.visitTaggedValues(ctx.taggedValues());
-        _class.properties = ctx.classBody().properties().property() == null ? new ArrayList<>() : ListIterate.collect(ctx.classBody().properties().property(), this::visitSimpleProperty);
-        _class.qualifiedProperties = ctx.classBody().properties().qualifiedProperty() == null ? new ArrayList<>() : ListIterate.collect(ctx.classBody().properties().qualifiedProperty(), this::visitDerivedProperty);
+        _class.properties = ctx.classBody().properties().property() == null ? Lists.mutable.empty() : ListIterate.collect(ctx.classBody().properties().property(), this::visitSimpleProperty);
+        _class.qualifiedProperties = ctx.classBody().properties().qualifiedProperty() == null ? Lists.mutable.empty() : ListIterate.collect(ctx.classBody().properties().qualifiedProperty(), this::visitDerivedProperty);
         _class.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
         return _class;
     }
@@ -313,7 +322,7 @@ public class DomainParseTreeWalker
     {
         Constraint constraint = new Constraint();
         constraint.functionDefinition = new Lambda();
-        List<String> typeParametersNames = new ArrayList<>();
+        List<String> typeParametersNames = Lists.mutable.empty();
 
         if (ctx.simpleConstraint() != null)
         {
@@ -353,11 +362,10 @@ public class DomainParseTreeWalker
         property.stereotypes = ctx.stereotypes() == null ? Lists.mutable.empty() : this.visitStereotypes(ctx.stereotypes());
         property.taggedValues = ctx.taggedValues() == null ? Lists.mutable.empty() : this.visitTaggedValues(ctx.taggedValues());
         // NOTE: here we limit the property type to only primitive type, class, or enumeration
-        property.type = ctx.propertyReturnType().type().getText();
+        property.genericType = processGenericType(ctx.propertyReturnType().type());
         property.multiplicity = this.buildMultiplicity(ctx.propertyReturnType().multiplicity().multiplicityArgument());
         property.defaultValue = ctx.defaultValue() == null ? null : this.visitDefaultValue(ctx.defaultValue().defaultValueExpression());
         property.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
-        property.propertyTypeSourceInformation = this.walkerSourceInformation.getSourceInformation(ctx.propertyReturnType().type());
         if (ctx.aggregation() != null)
         {
             if (ctx.aggregation().aggregationType().AGGREGATION_TYPE_COMPOSITE() != null)
@@ -393,14 +401,13 @@ public class DomainParseTreeWalker
         {
             Variable variable = new Variable();
             variable.name = PureGrammarParserUtility.fromIdentifier(functionVariableExpressionContext.identifier());
-            String path = functionVariableExpressionContext.type().getText();
-            variable._class = new PackageableElementPointer(PackageableElementType.CLASS, path, walkerSourceInformation.getSourceInformation(functionVariableExpressionContext.type()));
+            variable.genericType = processGenericType(functionVariableExpressionContext.type());
             variable.multiplicity = this.buildMultiplicity(functionVariableExpressionContext.multiplicity().multiplicityArgument());
             variable.sourceInformation = walkerSourceInformation.getSourceInformation(functionVariableExpressionContext);
             return variable;
         });
         // NOTE: we should check but here we let returned type of the derived property to be whatever
-        qualifiedProperty.returnType = ctx.propertyReturnType().type().getText();
+        qualifiedProperty.returnGenericType = processGenericType(ctx.propertyReturnType().type());
         qualifiedProperty.returnMultiplicity = this.buildMultiplicity(ctx.propertyReturnType().multiplicity().multiplicityArgument());
         qualifiedProperty.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
         return qualifiedProperty;
@@ -416,8 +423,8 @@ public class DomainParseTreeWalker
         assoc.name = PureGrammarParserUtility.fromIdentifier(ctx.qualifiedName().identifier());
         assoc.stereotypes = ctx.stereotypes() == null ? Lists.mutable.empty() : this.visitStereotypes(ctx.stereotypes());
         assoc.taggedValues = ctx.taggedValues() == null ? Lists.mutable.empty() : this.visitTaggedValues(ctx.taggedValues());
-        assoc.properties = ctx.associationBody().properties().property() == null ? new ArrayList<>() : ListIterate.collect(ctx.associationBody().properties().property(), this::visitSimpleProperty);
-        assoc.qualifiedProperties = ctx.associationBody().properties().qualifiedProperty() == null ? new ArrayList<>() : ListIterate.collect(ctx.associationBody().properties().qualifiedProperty(), this::visitDerivedProperty);
+        assoc.properties = ctx.associationBody().properties().property() == null ? Lists.mutable.empty() : ListIterate.collect(ctx.associationBody().properties().property(), this::visitSimpleProperty);
+        assoc.qualifiedProperties = ctx.associationBody().properties().qualifiedProperty() == null ? Lists.mutable.empty() : ListIterate.collect(ctx.associationBody().properties().qualifiedProperty(), this::visitDerivedProperty);
         assoc.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
         return assoc;
     }
@@ -425,9 +432,14 @@ public class DomainParseTreeWalker
 
     // ----------------------------------------------- FUNCTION -----------------------------------------------
 
-    private org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Function visitFunction(DomainParserGrammar.FunctionDefinitionContext ctx)
+    private Function visitFunction(DomainParserGrammar.FunctionDefinitionContext ctx)
     {
-        org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Function func = new org.finos.legend.engine.protocol.pure.v1.model.packageableElement.domain.Function();
+        if (ctx.typeAndMultiplicityParameters() != null && !ctx.typeAndMultiplicityParameters().isEmpty())
+        {
+            throw new EngineException("Type and/or multiplicity parameters are not authorized in Legend Engine", walkerSourceInformation.getSourceInformation(ctx.typeAndMultiplicityParameters()), EngineErrorType.PARSER);
+        }
+
+        Function func = new Function();
         func._package = ctx.qualifiedName().packagePath() == null ? "" : PureGrammarParserUtility.fromPath(ctx.qualifiedName().packagePath().identifier());
         func.stereotypes = ctx.stereotypes() == null ? Lists.mutable.empty() : this.visitStereotypes(ctx.stereotypes());
         func.taggedValues = ctx.taggedValues() == null ? Lists.mutable.empty() : this.visitTaggedValues(ctx.taggedValues());
@@ -437,8 +449,7 @@ public class DomainParseTreeWalker
         {
             Variable variable = new Variable();
             variable.name = PureGrammarParserUtility.fromIdentifier(functionVariableExpressionContext.identifier());
-            String path = functionVariableExpressionContext.type().getText();
-            variable._class = new PackageableElementPointer(PackageableElementType.CLASS, path, this.walkerSourceInformation.getSourceInformation(functionVariableExpressionContext.type()));
+            variable.genericType = processGenericType(functionVariableExpressionContext.type());
             variable.multiplicity = this.buildMultiplicity(functionVariableExpressionContext.multiplicity().multiplicityArgument());
             variable.sourceInformation = this.walkerSourceInformation.getSourceInformation(functionVariableExpressionContext);
             return variable;
@@ -495,7 +506,7 @@ public class DomainParseTreeWalker
             }
             func.tests = suites;
         }
-        func.returnType = ctx.functionTypeSignature().type().getText();
+        func.returnGenericType = processGenericType(ctx.functionTypeSignature().type());
         func.returnMultiplicity = this.buildMultiplicity(ctx.functionTypeSignature().multiplicity().multiplicityArgument());
         func.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
         func.name = PureGrammarParserUtility.fromIdentifier(ctx.qualifiedName().identifier()) + HelperValueSpecificationGrammarComposer.getFunctionSignature(func);
@@ -665,7 +676,7 @@ public class DomainParseTreeWalker
         else
         {
             // non-convertible unit pattern
-            MutableList<Unit> nonConvertibleUnits = FastList.newList();
+            MutableList<Unit> nonConvertibleUnits = Lists.mutable.empty();
             for (DomainParserGrammar.NonConvertibleMeasureExprContext ncctx : ctx.measureBody().nonConvertibleMeasureExpr())
             {
                 Unit currentUnit = this.visitNonConvertibleUnit(ncctx, measure);
@@ -694,42 +705,29 @@ public class DomainParseTreeWalker
 
     private Unit visitUnit(DomainParserGrammar.MeasureExprContext ctx, Measure measure)
     {
-        Unit unit = new Unit();
-        unit._package = measure._package == null || measure._package.equals("") ? "" : measure._package;
-        unit.name = measure.name.concat(TILDE).concat(PureGrammarParserUtility.fromIdentifier(ctx.qualifiedName().identifier()));
-        unit.measure = measure.getPath();
-        unit.superType = (measure._package == null || measure._package.equals("") ? "" : measure._package + "::") + measure.name;
+        String name = PureGrammarParserUtility.fromIdentifier(ctx.qualifiedName().identifier());
 
         Lambda conversionFunction = new Lambda();
         Variable variable = new Variable();
         variable.name = PureGrammarParserUtility.fromIdentifier(ctx.unitExpr().identifier());
         conversionFunction.parameters = Collections.singletonList(variable);
 
-        DomainParseTreeWalker.LambdaContext lambdaContext = new DomainParseTreeWalker.LambdaContext(unit.name.replace("::", "_"));
-        conversionFunction.body = this.codeBlock(ctx.unitExpr().codeBlock(), new ArrayList<>(), lambdaContext, false, "");
+        DomainParseTreeWalker.LambdaContext lambdaContext = new DomainParseTreeWalker.LambdaContext(name.replace("::", "_"));
+        conversionFunction.body = this.codeBlock(ctx.unitExpr().codeBlock(), Lists.mutable.empty(), lambdaContext, false, "");
 
-        unit.conversionFunction = conversionFunction;
-        unit.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
-        return unit;
+        return Unit.newUnit(name, measure.getPath(), conversionFunction, this.walkerSourceInformation.getSourceInformation(ctx));
     }
 
     private Unit visitNonConvertibleUnit(DomainParserGrammar.NonConvertibleMeasureExprContext ncctx, Measure measure)
     {
-        Unit unit = new Unit();
-        unit._package = measure._package == null || measure._package.equals("") ? "" : measure._package;
-        unit.name = measure.name.concat(TILDE).concat(PureGrammarParserUtility.fromIdentifier(ncctx.qualifiedName().identifier()));
-        unit.measure = measure.getPath();
-        unit.superType = (measure._package == null || measure._package.equals("") ? "" : measure._package + "::") + measure.name;
-
-        unit.sourceInformation = this.walkerSourceInformation.getSourceInformation(ncctx);
-        return unit;
+        return Unit.newUnit(PureGrammarParserUtility.fromIdentifier(ncctx.qualifiedName().identifier()), measure.getPath(), this.walkerSourceInformation.getSourceInformation(ncctx));
     }
 
     // ----------------------------------------------- LAMBDA -----------------------------------------------
 
     public ValueSpecification concreteFunctionDefinition(DomainParserGrammar.FunctionDefinitionContext ctx)
     {
-        List<String> typeParametersNames = new ArrayList<>();
+        List<String> typeParametersNames = Lists.mutable.empty();
         String name = PureGrammarParserUtility.fromQualifiedName(ctx.qualifiedName().packagePath() == null ? Collections.emptyList() : ctx.qualifiedName().packagePath().identifier(), ctx.qualifiedName().identifier());
         LambdaContext lambdaContext = new LambdaContext(name.replace("::", "_"));
         List<ValueSpecification> block = this.codeBlock(ctx.codeBlock(), typeParametersNames, lambdaContext, false, " ");
@@ -748,36 +746,25 @@ public class DomainParseTreeWalker
 
     private List<ValueSpecification> codeBlock(DomainParserGrammar.CodeBlockContext ctx, List<String> typeParametersNames, LambdaContext lambdaContext, boolean addLines, String space)
     {
-        List<ValueSpecification> lines = new ArrayList<>();
-        for (DomainParserGrammar.ProgramLineContext plCtx : ctx.programLine())
-        {
-            lines.add(this.programLine(plCtx, typeParametersNames, lambdaContext, addLines, space + "  "));
-        }
-        return lines;
+        return ListIterate.collect(ctx.programLine(), plCtx -> programLine(plCtx, typeParametersNames, lambdaContext, addLines, space + "  "));
     }
 
     private ValueSpecification programLine(DomainParserGrammar.ProgramLineContext ctx, List<String> typeParametersNames, LambdaContext lambdaContext, boolean addLines, String space)
     {
-        if (ctx.combinedExpression() != null)
-        {
-            return this.combinedExpression(ctx.combinedExpression(), "line", typeParametersNames, lambdaContext, space, true, addLines);
-        }
-        else
-        {
-            return this.letExpression(ctx.letExpression(), typeParametersNames, lambdaContext, addLines, space);
-        }
+        return (ctx.combinedExpression() == null) ?
+                letExpression(ctx.letExpression(), typeParametersNames, lambdaContext, addLines, space) :
+                combinedExpression(ctx.combinedExpression(), "line", typeParametersNames, lambdaContext, space, true, addLines);
     }
 
     public ValueSpecification combinedExpression(DomainParserGrammar.CombinedExpressionContext ctx, String exprName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
     {
         ValueSpecification result = this.expressionOrExpressionGroup(ctx.expression(), exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines);
-        ValueSpecification boolResult = result;
-        ValueSpecification arithResult = result;
-
         if (ctx.expressionPart() != null)
         {
-            MutableList<DomainParserGrammar.ArithmeticPartContext> arth = FastList.newList();
-            MutableList<DomainParserGrammar.BooleanPartContext> bool = FastList.newList();
+            ValueSpecification boolResult = result;
+            ValueSpecification arithResult = result;
+            MutableList<DomainParserGrammar.ArithmeticPartContext> arth = Lists.mutable.empty();
+            MutableList<DomainParserGrammar.BooleanPartContext> bool = Lists.mutable.empty();
 
             //Invariant: arth and bool cannot both contains elements at the same time: either we have processed arith, or bool and have moved onto the next grouping
             for (DomainParserGrammar.ExpressionPartContext epCtx : ctx.expressionPart())
@@ -835,7 +822,7 @@ public class DomainParseTreeWalker
     {
         if (ctx.instanceLiteral() != null)
         {
-            return this.instanceLiteral(ctx.instanceLiteral(), exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines);
+            return this.instanceLiteral(ctx.instanceLiteral(), wrapFlag);
         }
         else if (ctx.toBytesLiteral() != null)
         {
@@ -859,14 +846,14 @@ public class DomainParseTreeWalker
 
     private ValueSpecification enumReference(DomainParserGrammar.EnumReferenceContext ctx, String exprName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
     {
-        org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.EnumValue result = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.EnumValue();
+        org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.EnumValue result = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.datatype.EnumValue();
         result.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
         result.fullPath = PureGrammarParserUtility.fromQualifiedName(ctx.qualifiedName().packagePath() == null ? Collections.emptyList() : ctx.qualifiedName().packagePath().identifier(), ctx.qualifiedName().identifier());
         result.value = PureGrammarParserUtility.fromIdentifier(ctx.identifier());
         return result;
     }
 
-    private ValueSpecification instanceLiteral(DomainParserGrammar.InstanceLiteralContext ctx, String exprName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
+    private ValueSpecification instanceLiteral(DomainParserGrammar.InstanceLiteralContext ctx, boolean wrapFlag)
     {
         ValueSpecification result;
         if (ctx.instanceLiteralToken() != null)
@@ -916,18 +903,33 @@ public class DomainParseTreeWalker
 
     private AppliedFunction newFunction(DomainParserGrammar.ExpressionInstanceContext ctx, List<String> typeParametersNames, LambdaContext lambdaContext, boolean addLines, String space)
     {
-        org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr newClass = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr();
-        newClass.fullPath = PureGrammarParserUtility.fromQualifiedName(ctx.qualifiedName().packagePath() == null ? Collections.emptyList() : ctx.qualifiedName().packagePath().identifier(), ctx.qualifiedName().identifier());
+        GenericTypeInstance generic = new GenericTypeInstance(
+                new GenericType(new PackageableType("meta::pure::metamodel::type::Class"),
+                        Lists.mutable.of(
+                                new GenericType(
+                                        new PackageableType(PureGrammarParserUtility.fromQualifiedName(ctx.qualifiedName().packagePath() == null ? Collections.emptyList() : ctx.qualifiedName().packagePath().identifier(), ctx.qualifiedName().identifier())),
+                                        processTypeVariableValues(ctx.typeVariableValues()),
+                                        ListIterate.collect(ctx.typeArguments() == null ? Lists.mutable.empty() : ctx.typeArguments().type(), this::processGenericType),
+                                        ListIterate.collect(ctx.multiplicityArguments() == null ? Lists.mutable.empty() : ctx.multiplicityArguments().multiplicityArgument(), this::buildMultiplicity)
+                                )
+                        )
+                )
+        );
         List<ValueSpecification> keyExpressions = processExpressionInstanceParserPropertyAssignments(ctx.expressionInstanceParserPropertyAssignment(), typeParametersNames, lambdaContext, addLines, space);
         Collection valueAssignments = new Collection(keyExpressions);
-        return this.createAppliedFunction(Lists.mutable.with(newClass, new CString(""), valueAssignments), "new");
+        return this.createAppliedFunction(Lists.mutable.with(generic, new CString(""), valueAssignments), "new");
+    }
+
+    public List<ValueSpecification> processTypeVariableValues(DomainParserGrammar.TypeVariableValuesContext ctx)
+    {
+        return ctx == null ? Lists.mutable.empty() : ListIterate.collect(ctx.instanceLiteral(), x -> instanceLiteral(x, true));
     }
 
     // necessary for proper compilation of new function
 
     private MutableList<ValueSpecification> processExpressionInstanceParserPropertyAssignments(List<DomainParserGrammar.ExpressionInstanceParserPropertyAssignmentContext> keyExpressions, List<String> typeParametersNames, LambdaContext lambdaContext, boolean addLines, String space)
     {
-        MutableList<ValueSpecification> values = FastList.newList();
+        MutableList<ValueSpecification> values = Lists.mutable.empty();
         for (DomainParserGrammar.ExpressionInstanceParserPropertyAssignmentContext val : keyExpressions)
         {
             KeyExpression v = new KeyExpression();
@@ -960,41 +962,29 @@ public class DomainParseTreeWalker
         {
             return this.combinedExpression(ctx.combinedExpression(), exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines);
         }
-        else if (ctx.atomicExpression() != null)
+        if (ctx.atomicExpression() != null)
         {
             return this.atomicExpression(ctx.atomicExpression(), typeParametersNames, lambdaContext, space, wrapFlag, addLines);
         }
-        else if (ctx.notExpression() != null)
+        if (ctx.notExpression() != null)
         {
             return this.notExpression(ctx.notExpression(), exprName, typeParametersNames, lambdaContext, space, addLines);
         }
-        else if (ctx.signedExpression() != null)
+        if (ctx.signedExpression() != null)
         {
             return this.signedExpression(ctx.signedExpression(), exprName, typeParametersNames, lambdaContext, space, addLines);
         }
-        else if (ctx.expressionsArray() != null)
+        if (ctx.expressionsArray() != null)
         {
-            List<ValueSpecification> expressions = Lists.mutable.of();
-            for (DomainParserGrammar.ExpressionContext eCtx : ctx.expressionsArray().expression())
-            {
-                expressions.add(this.expression(eCtx, exprName, typeParametersNames, lambdaContext, space, false, addLines));
-            }
-            return this.collect(expressions, walkerSourceInformation.getSourceInformation(ctx));
+            List<ValueSpecification> expressions = ListIterate.collect(ctx.expressionsArray().expression(), eCtx -> expression(eCtx, exprName, typeParametersNames, lambdaContext, space, false, addLines));
+            return collect(expressions, this.walkerSourceInformation.getSourceInformation(ctx));
         }
-        else
-        {
-            throw new EngineException(ctx.getText() + " is not supported", walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
-        }
-
+        throw new EngineException(ctx.getText() + " is not supported", this.walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
     }
 
     private ValueSpecification expression(DomainParserGrammar.ExpressionContext ctx, String exprName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
     {
-        ValueSpecification result;
-
-        List<ValueSpecification> parameters;
-
-        result = nonArrowOrEqual(ctx.nonArrowOrEqualExpression(), exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines);
+        ValueSpecification result = nonArrowOrEqual(ctx.nonArrowOrEqualExpression(), exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines);
 
         if (ctx.propertyOrFunctionExpression() != null)
         {
@@ -1012,10 +1002,9 @@ public class DomainParseTreeWalker
                         throw new EngineException("Bracket operation is not supported", walkerSourceInformation.getSourceInformation(pfCtx.propertyBracketExpression()), EngineErrorType.PARSER);
                     }
                     String getPropertyName = "oneString";
-                    parameters = new ArrayList<>();
                     AppliedProperty appliedProperty = new AppliedProperty();
                     appliedProperty.property = getPropertyName;
-                    appliedProperty.parameters = Lists.mutable.of(result).withAll(parameters);
+                    appliedProperty.parameters = Lists.mutable.with(result);
                     if (pfCtx.propertyBracketExpression().STRING() != null)
                     {
                         CString instance = getInstanceString(pfCtx.propertyBracketExpression().STRING().getText());
@@ -1035,7 +1024,7 @@ public class DomainParseTreeWalker
                 {
                     for (int i = 0; i < pfCtx.functionExpression().qualifiedName().size(); i++)
                     {
-                        parameters = this.functionExpressionParameters(pfCtx.functionExpression().functionExpressionParameters(i), typeParametersNames, lambdaContext, addLines, space);
+                        List<ValueSpecification> parameters = this.functionExpressionParameters(pfCtx.functionExpression().functionExpressionParameters(i), typeParametersNames, lambdaContext, addLines, space);
                         parameters.add(0, result);
                         result = this.functionExpression(pfCtx.functionExpression().qualifiedName(i), parameters);
                     }
@@ -1052,7 +1041,7 @@ public class DomainParseTreeWalker
 
     private ValueSpecification propertyExpression(DomainParserGrammar.PropertyExpressionContext ctx, ValueSpecification result, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean addLines)
     {
-        List<ValueSpecification> parameters = new ArrayList<>();
+        List<ValueSpecification> parameters = Lists.mutable.empty();
         DomainParserGrammar.IdentifierContext property = ctx.identifier();
         ValueSpecification parameter;
         if (ctx.functionExpressionParameters() != null)
@@ -1223,138 +1212,113 @@ public class DomainParseTreeWalker
 
     private List<ValueSpecification> functionExpressionParameters(DomainParserGrammar.FunctionExpressionParametersContext ctx, List<String> typeParametersNames, LambdaContext lambdaContext, boolean addLines, String space)
     {
-        List<ValueSpecification> parameters = new ArrayList<>();
-        for (DomainParserGrammar.CombinedExpressionContext ceCtx : ctx.combinedExpression())
-        {
-            parameters.add(this.combinedExpression(ceCtx, "param", typeParametersNames, lambdaContext, space, true, addLines));
-        }
-        return parameters;
+        return ListIterate.collect(ctx.combinedExpression(), ceCtx -> combinedExpression(ceCtx, "param", typeParametersNames, lambdaContext, space, true, addLines));
     }
 
     private ValueSpecification instanceLiteralToken(DomainParserGrammar.InstanceLiteralTokenContext ctx, boolean wrapFlag)
     {
-        ValueSpecification result;
-        try
+        if (ctx.STRING() != null)
         {
-            if (ctx.STRING() != null)
-            {
-                CString instance = getInstanceString(ctx.getText());
-                instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
-                result = instance;
-            }
-            else if (ctx.INTEGER() != null)
-            {
-                CInteger instance = getInstanceInteger(ctx.getText());
-                instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
-                result = instance;
-            }
-            else if (ctx.FLOAT() != null)
-            {
-                CFloat instance = getInstanceFloat(ctx.getText());
-                instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
-                result = instance;
-            }
-            else if (ctx.DECIMAL() != null)
-            {
-                CFloat instance = getInstanceFloat(ctx.getText());
-                instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
-                result = instance;
-            }
-            else if (ctx.DATE() != null)
-            {
-                result = new DateParseTreeWalker(ctx.DATE(), this.walkerSourceInformation).visitDefinition();
-            }
-            else if (ctx.STRICTTIME() != null)
-            {
-                result = new StrictTimeParseTreeWalker(ctx.STRICTTIME(), this.walkerSourceInformation).visitStrictTimeDefinition();
-            }
-            else if (ctx.BOOLEAN() != null)
-            {
-                CBoolean instance = new CBoolean(Boolean.parseBoolean(ctx.getText()));
-                instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
-                result = instance;
-            }
-            else
-            {
-                throw new RuntimeException("TODO");
-            }
+            CString instance = getInstanceString(ctx.getText());
+            instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+            return instance;
         }
-        catch (Exception e)
+        if (ctx.INTEGER() != null)
         {
-            throw new EngineException(ctx.getText() + " is not supported", walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
+            CInteger instance = getInstanceInteger(ctx.getText());
+            instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+            return instance;
         }
-        return result;
+        if (ctx.FLOAT() != null)
+        {
+            CFloat instance = getInstanceFloat(ctx.getText());
+            instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+            return instance;
+        }
+        if (ctx.DECIMAL() != null)
+        {
+            CFloat instance = getInstanceFloat(ctx.getText());
+            instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+            return instance;
+        }
+        if (ctx.DATE() != null)
+        {
+            return new DateParseTreeWalker(ctx.DATE(), this.walkerSourceInformation).visitDefinition();
+        }
+        if (ctx.STRICTTIME() != null)
+        {
+            return new StrictTimeParseTreeWalker(ctx.STRICTTIME(), this.walkerSourceInformation).visitStrictTimeDefinition();
+        }
+        if (ctx.BOOLEAN() != null)
+        {
+            CBoolean instance = new CBoolean(Boolean.parseBoolean(ctx.getText()));
+            instance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+            return instance;
+        }
+        throw new EngineException(ctx.getText() + " is not supported", walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
     }
 
     private ValueSpecification atomicExpression(DomainParserGrammar.AtomicExpressionContext ctx, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
     {
-        ValueSpecification result = null;
-        ListIterable<ValueSpecification> dsl;
-        Variable expr;
-        List<Variable> expressions = Lists.mutable.of();
         if (ctx.instanceLiteralToken() != null)
         {
-            result = this.instanceLiteralToken(ctx.instanceLiteralToken(), wrapFlag);
+            return instanceLiteralToken(ctx.instanceLiteralToken(), wrapFlag);
         }
-        else if (ctx.dsl() != null)
+        if (ctx.dsl() != null)
         {
-            dsl = this.visitDsl(ctx.dsl(), this.walkerSourceInformation);
+            ListIterable<ValueSpecification> dsl = visitDsl(ctx.dsl(), this.walkerSourceInformation);
             assert dsl != null;
             if (dsl.size() > 1)
             {
                 throw new EngineException("Only expected one graph fetch tree", walkerSourceInformation.getSourceInformation(ctx.dsl()), EngineErrorType.PARSER);
             }
-            result = dsl.getFirst();
+            return dsl.getFirst();
         }
-        else if (ctx.expressionInstance() != null)
+        if (ctx.expressionInstance() != null)
         {
-            result = this.newFunction(ctx.expressionInstance(), typeParametersNames, lambdaContext, addLines, space);
+            return newFunction(ctx.expressionInstance(), typeParametersNames, lambdaContext, addLines, space);
         }
-        else if (ctx.variable() != null)
+        if (ctx.variable() != null)
         {
-            result = this.variable(ctx.variable());
+            return variable(ctx.variable());
         }
-        else if (ctx.type() != null)
+        if (ctx.type() != null)
         {
             if (ctx.type().unitName() != null)
             {
-                result = this.unitTypeReference(ctx.type());
+                return unitTypeReference(ctx.type());
             }
-            else
-            {
-                result = this.typeReference(ctx.type());
-            }
+            GenericTypeInstance genericTypeInstance = new GenericTypeInstance();
+            genericTypeInstance.genericType = processGenericType(ctx.type());
+            genericTypeInstance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+            return genericTypeInstance;
         }
-        else if (ctx.anyLambda() != null)
+        if (ctx.anyLambda() != null)
         {
-            result = this.processLambda(ctx.anyLambda(), typeParametersNames, lambdaContext, space, addLines, wrapFlag, expressions);
+            return processLambda(ctx.anyLambda(), typeParametersNames, lambdaContext, space, addLines, wrapFlag, Lists.mutable.empty());
         }
-        else if (ctx.instanceReference() != null)
+        if (ctx.instanceReference() != null)
         {
-            result = this.instanceReference(ctx.instanceReference(), typeParametersNames, lambdaContext, space, addLines);
+            return instanceReference(ctx.instanceReference(), typeParametersNames, lambdaContext, space, addLines);
         }
-        else if (ctx.columnBuilders() != null)
+        if (ctx.columnBuilders() != null)
         {
             DomainParserGrammar.OneColSpecContext oneColSpec = ctx.columnBuilders().oneColSpec();
             DomainParserGrammar.ColSpecArrayContext colSpecArray = ctx.columnBuilders().colSpecArray();
             if (oneColSpec != null)
             {
-                ColSpec colSpec = processOneColSpec(oneColSpec, typeParametersNames, lambdaContext, space, wrapFlag, addLines, expressions);
-                result = DomainParseTreeWalker.wrapWithClassInstance(colSpec, colSpec.sourceInformation, "colSpec");
+                ColSpec colSpec = processOneColSpec(oneColSpec, typeParametersNames, lambdaContext, space, wrapFlag, addLines, Lists.mutable.empty());
+                return DomainParseTreeWalker.wrapWithClassInstance(colSpec, colSpec.sourceInformation, "colSpec");
             }
-            else if (colSpecArray != null)
+            if (colSpecArray != null)
             {
                 ColSpecArray colSpecArr = new ColSpecArray();
                 colSpecArr.colSpecs = ListIterate.collect(colSpecArray.oneColSpec(), c -> processOneColSpec(c, typeParametersNames, lambdaContext, space, wrapFlag, addLines, Lists.mutable.of()));
-                result = DomainParseTreeWalker.wrapWithClassInstance(colSpecArr, walkerSourceInformation.getSourceInformation(colSpecArray), "colSpecArray");
-                ;
+                return DomainParseTreeWalker.wrapWithClassInstance(colSpecArr, this.walkerSourceInformation.getSourceInformation(colSpecArray), "colSpecArray");
             }
-            else
-            {
-                throw new RuntimeException("No Possible");
-            }
+            throw new RuntimeException("Not Possible");
         }
-        return result;
+        return null;
     }
 
     private Lambda processLambda(DomainParserGrammar.AnyLambdaContext lambda, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean addLines, boolean wrapFlag, List<Variable> expressions)
@@ -1404,8 +1368,7 @@ public class DomainParseTreeWalker
 
         colSpec.sourceInformation = walkerSourceInformation.getSourceInformation(oneColSpec);
 
-        colSpec.name = oneColSpec.identifier().getText().trim();
-        colSpec.name = colSpec.name.charAt(0) == '\'' ? colSpec.name.substring(1, colSpec.name.length() - 1) : colSpec.name;
+        colSpec.name = PureGrammarParserUtility.fromIdentifier(oneColSpec.identifier());
         colSpec.type = oneColSpec.type() == null ? null : oneColSpec.type().getText();
         if (oneColSpec.anyLambda() != null)
         {
@@ -1439,7 +1402,7 @@ public class DomainParseTreeWalker
                 EmbeddedPureParser embeddedPureParser = this.parserContext.getPureGrammarParserExtensions().getExtraEmbeddedPureParser(openTag);
                 if (embeddedPureParser == null)
                 {
-                    throw new EngineException("Can't find an embedded Pure parser for the type '" + openTag + "' available ones: [" + this.parserContext.getPureGrammarParserExtensions().getExtraEmbeddedPureParsers().collect(p -> p.getType()).makeString(",") + "]", walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
+                    throw new EngineException("Can't find an embedded Pure parser for the type '" + openTag + "' available ones: [" + this.parserContext.getPureGrammarParserExtensions().getExtraEmbeddedPureParsers().collect(EmbeddedPureParser::getType).makeString(",") + "]", walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
                 }
                 String content = ListIterate.collect(ctx.dslExtension().dslExtensionContent(), RuleContext::getText).makeString("").trim();
                 return Lists.mutable.with(new ClassInstance(embeddedPureParser.getType(), embeddedPureParser.parse(content.substring(0, content.length() - 2), walkerSourceInformation, sourceInformation, this.parserContext.getPureGrammarParserExtensions()), sourceInformation));
@@ -1510,8 +1473,7 @@ public class DomainParseTreeWalker
         if (ctx != null && ctx.lambdaParamType() != null)
         {
             variable.multiplicity = this.buildMultiplicity(ctx.lambdaParamType().multiplicity().multiplicityArgument());
-            String path = ctx.lambdaParamType().type().getText();
-            variable._class = new PackageableElementPointer(PackageableElementType.CLASS, path, walkerSourceInformation.getSourceInformation(ctx.lambdaParamType().type()));
+            variable.genericType = processGenericType(ctx.lambdaParamType().type());
             variable.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
         }
         variable.name = PureGrammarParserUtility.fromIdentifier(var);
@@ -1548,52 +1510,32 @@ public class DomainParseTreeWalker
      */
     private ValueSpecification instanceReference(DomainParserGrammar.InstanceReferenceContext ctx, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean addLines)
     {
-        ValueSpecification instance = null;
+        ValueSpecification instance;
         if (ctx.qualifiedName() != null)
         {
-            FastList<String> primitiveTypes = FastList.newListWith("Integer", "Boolean", "Date", "DateTime", "Float", "StrictTime", "StrictDate", "Decimal", "LatestDate", "String", "Number");
+            // Resolve the element full path, if we know it has a (all) function call after it, we will enforce that it is a Class, otherwise, it is a PackageableElement.
             String fullPath = PureGrammarParserUtility.fromQualifiedName(ctx.qualifiedName().packagePath() == null ? Collections.emptyList() : ctx.qualifiedName().packagePath().identifier(), ctx.qualifiedName().identifier());
-            // Resolve the element full path, if we know it has a (all) function call after it, we will enforce that it is a class, otherwise, it is either an enumeration or a class.
-            if (ctx.allOrFunction() != null)
-            {
-                org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr _class = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr();
-                _class.fullPath = fullPath;
-                _class.sourceInformation = walkerSourceInformation.getSourceInformation(ctx.qualifiedName());
-                instance = _class;
-            }
-            else if (primitiveTypes.contains(fullPath))  // is Primitive
-            {
-                org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr primitiveType = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr();
-                primitiveType.fullPath = fullPath;
-                primitiveType.sourceInformation = walkerSourceInformation.getSourceInformation(ctx.qualifiedName());
-                instance = primitiveType;
-
-            }
-            else //Unknown or Enum
-            {
-                org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr packageElementPtr = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr();
-                packageElementPtr.fullPath = fullPath;
-                packageElementPtr.sourceInformation = walkerSourceInformation.getSourceInformation(ctx.qualifiedName());
-                instance = packageElementPtr;
-            }
-
+            instance = new PackageableElementPtr(fullPath);
+            instance.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx.qualifiedName());
         }
         else if (ctx.unitName() != null)
         {
-            String fullPath = ctx.unitName().qualifiedName().getText().concat(TILDE).concat(ctx.unitName().identifier().getText());
-            PackageableElementPtr _unit = new PackageableElementPtr();
-            _unit.fullPath = fullPath;
-            _unit.sourceInformation = walkerSourceInformation.getSourceInformation(ctx.unitName());
-            instance = _unit;
+            String fullMeasurePath = PureGrammarParserUtility.fromQualifiedName(ctx.unitName().qualifiedName().packagePath() == null ? Collections.emptyList() : ctx.unitName().qualifiedName().packagePath().identifier(), ctx.unitName().qualifiedName().identifier());
+            String fullPath = fullMeasurePath + TILDE + ctx.unitName().identifier().getText();
+            instance = new UnitType(fullPath, this.walkerSourceInformation.getSourceInformation(ctx.unitName()));
+        }
+        else
+        {
+            instance = null;
         }
         if (ctx.allOrFunction() != null)
         {
             if (instance == null)
             {
                 // NOTE: due to some weird parsing rule in Pure M3, we are allowed to have `::.all()`
-                throw new EngineException("Expected a non-empty function caller", walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
+                throw new EngineException("Expected a non-empty function caller", this.walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
             }
-            instance = this.allOrFunction(ctx.allOrFunction(), Lists.mutable.of(instance), ctx.qualifiedName(), typeParametersNames, lambdaContext, space, addLines);
+            return allOrFunction(ctx.allOrFunction(), instance, ctx.qualifiedName(), typeParametersNames, lambdaContext, space, addLines);
         }
         return instance;
     }
@@ -1602,8 +1544,13 @@ public class DomainParseTreeWalker
     {
         String fullPath = ctx.getText();
         GenericTypeInstance genericTypeInstance = new GenericTypeInstance();
-        genericTypeInstance.fullPath = fullPath;
-        genericTypeInstance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+        genericTypeInstance.genericType = new GenericType(
+                new PackageableType(fullPath),
+                processTypeVariableValues(ctx.typeVariableValues()),
+                ListIterate.collect(ctx.typeArguments() == null ? Lists.mutable.empty() : ctx.typeArguments().type(), this::processGenericType),
+                ListIterate.collect(ctx.multiplicityArguments() == null ? Lists.mutable.empty() : ctx.multiplicityArguments().multiplicityArgument(), this::buildMultiplicity)
+        );
+        genericTypeInstance.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
         return genericTypeInstance;
     }
 
@@ -1611,22 +1558,66 @@ public class DomainParseTreeWalker
     {
         String fullPath = ctx.unitName().qualifiedName().getText().concat(TILDE).concat(ctx.unitName().identifier().getText());
         GenericTypeInstance genericTypeInstance = new GenericTypeInstance();
-        genericTypeInstance.fullPath = fullPath;
-        genericTypeInstance.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+        genericTypeInstance.genericType = new GenericType(
+                new PackageableType(fullPath),
+                processTypeVariableValues(ctx.typeVariableValues()),
+                ListIterate.collect(ctx.typeArguments() == null ? Lists.mutable.empty() : ctx.typeArguments().type(), this::processGenericType),
+                ListIterate.collect(ctx.multiplicityArguments() == null ? Lists.mutable.empty() : ctx.multiplicityArguments().multiplicityArgument(), this::buildMultiplicity)
+        );
+        genericTypeInstance.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
         return genericTypeInstance;
     }
 
+    private GenericType processGenericType(DomainParserGrammar.TypeContext ctx)
+    {
+        Type type;
+        if (ctx.qualifiedName() != null)
+        {
+            PackageableType pType = new PackageableType(ctx.qualifiedName().getText());
+            pType.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
+            type = pType;
+        }
+        else if (ctx.relationType() != null)
+        {
+            type = new RelationType(ListIterate.collect(ctx.relationType().columnInfo(), x ->
+            {
+                Column column = new Column(
+                        PureGrammarParserUtility.fromIdentifier(x.columnName().identifier()),
+                        processGenericType(x.type()),
+                        x.multiplicity() == null ? Multiplicity.ZERO_ONE : this.buildMultiplicity(x.multiplicity().multiplicityArgument())
+                );
+                column.sourceInformation = walkerSourceInformation.getSourceInformation(x);
+                return column;
+            }));
+        }
+        else if (ctx.unitName() != null)
+        {
+            PackageableType pType = new PackageableType(ctx.getText());
+            pType.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
+            type = pType;
+        }
+        else
+        {
+            throw new EngineException("The type " + ctx.getText() + " is not supported yet", this.walkerSourceInformation.getSourceInformation(ctx), EngineErrorType.PARSER);
+        }
+        GenericType result = new GenericType(type, ListIterate.collect(ctx.typeArguments() == null ? Lists.mutable.empty() : ctx.typeArguments().type(), this::processGenericType));
+        if (ctx.multiplicityArguments() != null)
+        {
+            result.multiplicityArguments = ListIterate.collect(ctx.multiplicityArguments().multiplicityArgument(), this::buildMultiplicity);
+        }
+        result.typeVariableValues = processTypeVariableValues(ctx.typeVariableValues());
+        return result;
+    }
 
-    private ValueSpecification allOrFunction(DomainParserGrammar.AllOrFunctionContext ctx, List<? extends ValueSpecification> params, DomainParserGrammar.QualifiedNameContext funcName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean addLines)
+    private ValueSpecification allOrFunction(DomainParserGrammar.AllOrFunctionContext ctx, ValueSpecification instance, DomainParserGrammar.QualifiedNameContext funcName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean addLines)
     {
         AppliedFunction appliedFunction = new AppliedFunction();
-        appliedFunction.sourceInformation = walkerSourceInformation.getSourceInformation(ctx);
+        appliedFunction.sourceInformation = this.walkerSourceInformation.getSourceInformation(ctx);
 
         // NOTE: no matter what instance turned out to be (either enumeration or class), we will take it as class here since only class allows function calling (e.g. `Person.all()`)
-        List<ValueSpecification> parameters;
-        org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr cl = new org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr();
-        cl.fullPath = ((org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.PackageableElementPtr) params.get(0)).fullPath;
-        cl.sourceInformation = params.get(0).sourceInformation;
+        PackageableElementPtr cl = new PackageableElementPtr();
+        cl.fullPath = ((PackageableElementPtr) instance).fullPath;
+        cl.sourceInformation = instance.sourceInformation;
         appliedFunction.parameters = Lists.mutable.with(cl);
 
         if (ctx.allFunction() != null)
@@ -1634,43 +1625,39 @@ public class DomainParseTreeWalker
             appliedFunction.function = "getAll";
             return appliedFunction;
         }
-        else if (ctx.allVersionsFunction() != null)
+        if (ctx.allVersionsFunction() != null)
         {
             appliedFunction.function = "getAllVersions";
             return appliedFunction;
         }
-        else if (ctx.allVersionsInRangeFunction() != null)
+        if (ctx.allVersionsInRangeFunction() != null)
         {
-            throw new EngineException(ctx.allVersionsInRangeFunction().getText() + " is not supported", walkerSourceInformation.getSourceInformation(ctx.allVersionsInRangeFunction()), EngineErrorType.PARSER);
+            throw new EngineException(ctx.allVersionsInRangeFunction().getText() + " is not supported", this.walkerSourceInformation.getSourceInformation(ctx.allVersionsInRangeFunction()), EngineErrorType.PARSER);
         }
-        else if (ctx.allFunctionWithMilestoning() != null)
+        if (ctx.allFunctionWithMilestoning() != null)
         {
             appliedFunction.function = "getAll";
-            appliedFunction.parameters.addAll(ListIterate.collect(ctx.allFunctionWithMilestoning().buildMilestoningVariableExpression(), b ->
+            Iterate.collect(ctx.allFunctionWithMilestoning().buildMilestoningVariableExpression(), b ->
             {
                 if (b.variable() != null)
                 {
                     return variable(b.variable());
                 }
-                else if (b.DATE() != null)
+                if (b.DATE() != null)
                 {
                     return new DateParseTreeWalker(b.DATE(), this.walkerSourceInformation).visitDefinition();
                 }
-                else
-                {
-                    CLatestDate latestDate = new CLatestDate();
-                    latestDate.sourceInformation = walkerSourceInformation.getSourceInformation(b);
-                    latestDate.multiplicity = getMultiplicityOneOne();
-                    return latestDate;
-                }
-            }));
+
+                CLatestDate latestDate = new CLatestDate();
+                latestDate.sourceInformation = this.walkerSourceInformation.getSourceInformation(b);
+                latestDate.multiplicity = getMultiplicityOneOne();
+                return latestDate;
+            }, appliedFunction.parameters);
             return appliedFunction;
         }
-        else
-        {
-            parameters = this.functionExpressionParameters(ctx.functionExpressionParameters(), typeParametersNames, lambdaContext, addLines, space);
-            return this.functionExpression(funcName, parameters);
-        }
+
+        List<ValueSpecification> parameters = this.functionExpressionParameters(ctx.functionExpressionParameters(), typeParametersNames, lambdaContext, addLines, space);
+        return this.functionExpression(funcName, parameters);
     }
 
     private Variable variable(DomainParserGrammar.VariableContext ctx)
@@ -1717,7 +1704,7 @@ public class DomainParseTreeWalker
 
     AppliedFunction buildDivide(DomainParserGrammar.ArithmeticPartContext ctx, String op, ValueSpecification initialValue, String exprName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
     {
-        List<ValueSpecification> others = new ArrayList<>();
+        List<ValueSpecification> others = Lists.mutable.empty();
         for (DomainParserGrammar.ExpressionContext eCtx : ctx.expression())
         {
             others.add(this.expression(eCtx, exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines));
@@ -1735,7 +1722,7 @@ public class DomainParseTreeWalker
 
     AppliedFunction buildArithmeticOp(DomainParserGrammar.ArithmeticPartContext ctx, String op, ValueSpecification initialValue, String exprName, List<String> typeParametersNames, LambdaContext lambdaContext, String space, boolean wrapFlag, boolean addLines)
     {
-        List<ValueSpecification> others = new ArrayList<>();
+        List<ValueSpecification> others = Lists.mutable.empty();
         for (DomainParserGrammar.ExpressionContext eCtx : ctx.expression())
         {
             others.add(this.expression(eCtx, exprName, typeParametersNames, lambdaContext, space, wrapFlag, addLines));

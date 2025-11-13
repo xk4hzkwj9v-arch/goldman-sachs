@@ -30,7 +30,7 @@ import org.eclipse.collections.api.set.MutableSet;
 import org.eclipse.collections.api.set.SetIterable;
 import org.eclipse.collections.api.tuple.Pair;
 import org.eclipse.collections.impl.list.mutable.FastList;
-import org.eclipse.collections.impl.map.mutable.ConcurrentHashMap;
+import org.eclipse.collections.impl.multimap.list.FastListMultimap;
 import org.eclipse.collections.impl.tuple.Tuples;
 import org.eclipse.collections.impl.utility.Iterate;
 import org.eclipse.collections.impl.utility.ListIterate;
@@ -46,7 +46,7 @@ import org.finos.legend.engine.protocol.pure.PureClientVersions;
 import org.finos.legend.engine.protocol.pure.v1.model.SourceInformation;
 import org.finos.legend.engine.protocol.pure.v1.model.context.EngineErrorType;
 import org.finos.legend.engine.protocol.pure.v1.model.data.EmbeddedData;
-import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.PackageableElement;
+import org.finos.legend.engine.protocol.pure.m3.PackageableElement;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.connection.Connection;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapper.DatabaseMapper;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.mapper.RelationalMapper;
@@ -77,6 +77,8 @@ import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.r
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.mapping.RootRelationalClassMapping;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.mapping.mappingTest.RelationalInputData;
 import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Database;
+import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Filter;
+import org.finos.legend.engine.protocol.pure.v1.model.packageableElement.store.relational.model.Join;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.DatabaseInstance;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.executionContext.RelationalExecutionContext;
 import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.classInstance.relation.RelationStoreAccessor;
@@ -84,6 +86,7 @@ import org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.raw.exe
 import org.finos.legend.engine.shared.core.function.Function4;
 import org.finos.legend.engine.shared.core.function.Procedure3;
 import org.finos.legend.engine.shared.core.operational.errorManagement.EngineException;
+import org.finos.legend.pure.generated.platform_store_relational_functions;
 import org.finos.legend.pure.generated.Root_meta_core_runtime_Connection;
 import org.finos.legend.pure.generated.Root_meta_external_store_relational_runtime_RelationalDatabaseConnection;
 import org.finos.legend.pure.generated.Root_meta_external_store_relational_runtime_RelationalDatabaseConnection_Impl;
@@ -137,14 +140,10 @@ import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Relationa
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.TableAlias;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.TableAliasAccessor;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.datatype.*;
-import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.datatype.Double;
-import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.datatype.Float;
-import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.datatype.Integer;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.NamedRelation;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.Relation;
 import org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.relation.Table;
 import org.finos.legend.pure.m3.navigation.ProcessorSupport;
-import org.finos.legend.pure.m3.navigation._package._Package;
 import org.finos.legend.pure.m3.navigation.relation._Column;
 import org.finos.legend.pure.m3.navigation.relation._RelationType;
 import org.finos.legend.pure.m4.coreinstance.CoreInstance;
@@ -170,8 +169,6 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
         return org.eclipse.collections.impl.factory.Lists.mutable.with("Store", "Relational", "-Core");
     }
 
-    static final ConcurrentHashMap<String, Root_meta_relational_metamodel_RelationalMapper> relationalMappersIndex = new ConcurrentHashMap<>();
-
     @Override
     public CompilerExtension build()
     {
@@ -189,7 +186,9 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                             org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database database = new Root_meta_relational_metamodel_Database_Impl(srcDatabase.name, SourceInformationHelper.toM3SourceInformation(srcDatabase.sourceInformation), null)._name(srcDatabase.name);
 
                             database._classifierGenericType(new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
-                                    ._rawType(context.pureModel.getType("meta::relational::metamodel::Database")));
+                                    ._rawType(context.pureModel.getType("meta::relational::metamodel::Database")))
+                                    ._stereotypes(srcDatabase.stereotypes == null ? Lists.fixedSize.empty() : ListIterate.collect(srcDatabase.stereotypes, stereotypePointer -> context.resolveStereotype(stereotypePointer.profile, stereotypePointer.value, stereotypePointer.profileSourceInformation, stereotypePointer.sourceInformation)));
+
                             return database;
                         },
                         (Database srcDatabase, CompileContext context) ->
@@ -200,24 +199,35 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                                 database._includes(ListIterate.collect(srcDatabase.includedStores, include -> HelperRelationalBuilder.resolveDatabase(context.pureModel.addPrefixToTypeReference(include.path), include.sourceInformation, context)));
                             }
                             database._schemas(ListIterate.collect(srcDatabase.schemas, _schema -> HelperRelationalBuilder.processDatabaseSchema(_schema, context, database)));
-                        },
-                        (Database srcDatabase, CompileContext context) ->
-                        {
-                            org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database database = HelperRelationalBuilder.getDatabase(context.pureModel.buildPackageString(srcDatabase._package, srcDatabase.name), srcDatabase.sourceInformation, context);
                             ListIterate.forEach(srcDatabase.schemas, _schema -> HelperRelationalBuilder.processDatabaseSchemaViewsFirstPass(_schema, context, database));
+                            checkForDuplicateJoins(srcDatabase, context);
+                            checkForDuplicateFilters(srcDatabase, context);
+                            database._joins(srcDatabase.joins == null ? Lists.fixedSize.empty() : ListIterate.collect(srcDatabase.joins, join -> HelperRelationalBuilder.processDatabaseJoinFirstPass(join, context, database)))
+                                    ._filters(srcDatabase.filters == null ? Lists.fixedSize.empty() : ListIterate.collect(srcDatabase.filters, filter -> HelperRelationalBuilder.processDatabaseFilterFirstPass(filter, context, database)));
                         },
                         (Database srcDatabase, CompileContext context) ->
                         {
                             org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database database = HelperRelationalBuilder.getDatabase(context.pureModel.buildPackageString(srcDatabase._package, srcDatabase.name), srcDatabase.sourceInformation, context);
-                            // TODO checkForDuplicatesByName for filters/joins
-                            database._joins(srcDatabase.joins == null ? Lists.fixedSize.empty() : ListIterate.collect(srcDatabase.joins, join -> HelperRelationalBuilder.processDatabaseJoin(join, context, database)))
-                                    ._filters(srcDatabase.filters == null ? Lists.fixedSize.empty() : ListIterate.collect(srcDatabase.filters, filter -> HelperRelationalBuilder.processDatabaseFilter(filter, context, database)))
-                                    ._stereotypes(srcDatabase.stereotypes == null ? Lists.fixedSize.empty() : ListIterate.collect(srcDatabase.stereotypes, stereotypePointer -> context.resolveStereotype(stereotypePointer.profile, stereotypePointer.value, stereotypePointer.profileSourceInformation, stereotypePointer.sourceInformation)));
-                        },
-                        (Database srcDatabase, CompileContext context) ->
-                        {
-                            org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database database = HelperRelationalBuilder.getDatabase(context.pureModel.buildPackageString(srcDatabase._package, srcDatabase.name), srcDatabase.sourceInformation, context);
+                            if (srcDatabase.joins != null)
+                            {
+                                for (int i = 0; i < srcDatabase.joins.size(); i++)
+                                {
+                                    HelperRelationalBuilder.processDatabaseJoinSecondPass(srcDatabase.joins.get(i), context, database, i);
+                                }
+                            }
+                            if (srcDatabase.filters != null)
+                            {
+                                for (int i = 0; i < srcDatabase.filters.size(); i++)
+                                {
+                                    HelperRelationalBuilder.processDatabaseFilterSecondPass(srcDatabase.filters.get(i), context, database, i);
+                                }
+                            }
                             ListIterate.forEach(srcDatabase.schemas, _schema -> HelperRelationalBuilder.processDatabaseSchemaViewsSecondPass(_schema, context, database));
+                        },
+                        (Database srcDatabase, CompileContext context) ->
+                        {
+                            org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database database = HelperRelationalBuilder.getDatabase(context.pureModel.buildPackageString(srcDatabase._package, srcDatabase.name), srcDatabase.sourceInformation, context);
+                            return database._includes();
                         }
                 ),
                 Processor.newProcessor(
@@ -226,12 +236,11 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                         (relationalMapper, context) ->
                         {
                             Root_meta_relational_metamodel_RelationalMapper metamodel = new Root_meta_relational_metamodel_RelationalMapper_Impl(relationalMapper.name, null, context.pureModel.getClass("meta::relational::metamodel::RelationalMapper"))._name(relationalMapper.name);
-                            relationalMappersIndex.put(context.pureModel.buildPackageString(relationalMapper._package, relationalMapper.name), metamodel);
                             return metamodel;
                         },
                         (relationalMapper, context) ->
                         {
-                            Root_meta_relational_metamodel_RelationalMapper metamodel = relationalMappersIndex.get(context.pureModel.buildPackageString(relationalMapper._package, relationalMapper.name));
+                            Root_meta_relational_metamodel_RelationalMapper metamodel = (Root_meta_relational_metamodel_RelationalMapper) context.pureModel.getPackageableElement(context.pureModel.buildPackageString(relationalMapper._package, relationalMapper.name));
                             metamodel._databaseMappers(ListIterate.collect(relationalMapper.databaseMappers, dbMap ->
                             {
                                 return new Root_meta_relational_metamodel_DatabaseMapper_Impl("", null, context.pureModel.getClass("meta::relational::metamodel::DatabaseMapper"))
@@ -250,7 +259,7 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                         },
                         (relationalMapper, context) ->
                         {
-                            Root_meta_relational_metamodel_RelationalMapper metamodel = relationalMappersIndex.get(context.pureModel.buildPackageString(relationalMapper._package, relationalMapper.name));
+                            Root_meta_relational_metamodel_RelationalMapper metamodel = (Root_meta_relational_metamodel_RelationalMapper) context.pureModel.getPackageableElement(context.pureModel.buildPackageString(relationalMapper._package, relationalMapper.name));
                             checkForDuplicates(relationalMapper.databaseMappers);
                             checkForDuplicates(relationalMapper.schemaMappers);
                             checkForDuplicates(relationalMapper.tableMappers);
@@ -442,7 +451,7 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                         RelationalDatabaseConnection relationalDatabaseConnection = (RelationalDatabaseConnection) connectionValue;
 
                         Root_meta_external_store_relational_runtime_RelationalDatabaseConnection relational = new Root_meta_external_store_relational_runtime_RelationalDatabaseConnection_Impl("", SourceInformationHelper.toM3SourceInformation(relationalDatabaseConnection.sourceInformation), context.pureModel.getClass("meta::external::store::relational::runtime::RelationalDatabaseConnection"));
-                        HelperRelationalDatabaseConnectionBuilder.addDatabaseConnectionProperties(relational, relationalDatabaseConnection.element, relationalDatabaseConnection.elementSourceInformation, relationalDatabaseConnection.type.name(), relationalDatabaseConnection.timeZone, relationalDatabaseConnection.quoteIdentifiers, context);
+                        HelperRelationalDatabaseConnectionBuilder.addDatabaseConnectionProperties(relational, relationalDatabaseConnection.element, relationalDatabaseConnection.elementSourceInformation, relationalDatabaseConnection.type.name(), relationalDatabaseConnection.timeZone, relationalDatabaseConnection.queryTimeOutInSeconds, relationalDatabaseConnection.quoteIdentifiers, context);
 
                         List<IRelationalCompilerExtension> extensions = IRelationalCompilerExtension.getExtensions(context);
 
@@ -644,7 +653,7 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
     }
 
     @Override
-    public List<Function4<org.finos.legend.engine.protocol.pure.v1.model.valueSpecification.ValueSpecification, CompileContext, List<String>, ProcessingContext, ValueSpecification>> getExtraValueSpecificationProcessors()
+    public List<Function4<org.finos.legend.engine.protocol.pure.m3.valuespecification.ValueSpecification, CompileContext, List<String>, ProcessingContext, ValueSpecification>> getExtraValueSpecificationProcessors()
     {
         return Collections.singletonList((valueSpecification, context, openVariables, processingContext) ->
         {
@@ -779,20 +788,11 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                 }
                 org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database ds = (org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Database) store;
 
-                String schemaName = (accessor.path.size() == 3) ? accessor.path.get(1) : null;
+                String schemaName = (accessor.path.size() == 3) ? accessor.path.get(1) : "default";
                 String tableName = (accessor.path.size() == 3) ? accessor.path.get(2) : accessor.path.get(1);
 
-                org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Schema schema = schemaName == null ? ds._schemas().getFirst() : ds._schemas().select(c -> c.getName().equals(schemaName)).getFirst();
-                if (schema == null)
-                {
-                    throw new EngineException(schemaName == null ? "The database " + store._name() + " has no schemas" : "The schema " + schemaName + " can't be found in the store " + store._name(), accessor.sourceInformation, EngineErrorType.COMPILATION);
-                }
-                Table table = schema._tables().select(c -> c.getName().equals(tableName)).getFirst();
-                if (table == null)
-                {
-                    throw new EngineException("The table " + accessor.path.get(1) + " can't be found in the store " + store._name(), accessor.sourceInformation, EngineErrorType.COMPILATION);
-                }
-
+                org.finos.legend.pure.m3.coreinstance.meta.relational.metamodel.Schema schema = HelperRelationalBuilder.getSchema(ds, schemaName, accessor.sourceInformation);
+                Table table = (Table) HelperRelationalBuilder.getRelation(schema, tableName, accessor.sourceInformation);
                 ProcessorSupport processorSupport = context.pureModel.getExecutionSupport().getProcessorSupport();
 
                 org.finos.legend.pure.m4.coreinstance.SourceInformation sourceInformation = null;
@@ -805,7 +805,7 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                     {
                         name = name.substring(1, name.length() - 1);
                     }
-                    return (CoreInstance) _Column.getColumnInstance(name, false, convertTypes(col._type(), processorSupport), (Multiplicity) org.finos.legend.pure.m3.navigation.multiplicity.Multiplicity.newMultiplicity(col._nullable() ? 0 : 1, 1, processorSupport), sourceInformation, processorSupport);
+                    return (CoreInstance) _Column.getColumnInstance(name, false, convertTypes(col._type(), context), (Multiplicity) org.finos.legend.pure.m3.navigation.multiplicity.Multiplicity.newMultiplicity(col._nullable() ? 0 : 1, 1, processorSupport), sourceInformation, processorSupport);
                 }).toList(), sourceInformation, processorSupport);
 
                 GenericType genericType = new Root_meta_pure_metamodel_type_generics_GenericType_Impl("", null, context.pureModel.getClass("meta::pure::metamodel::type::generics::GenericType"))
@@ -833,46 +833,13 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
         });
     }
 
-    private GenericType convertTypes(DataType c, ProcessorSupport processorSupport)
+    private GenericType convertTypes(DataType c, CompileContext compileContext)
     {
-        String primitiveType;
-        if (c instanceof Varchar)
-        {
-            primitiveType = "String";
-        }
-        else if (c instanceof Integer)
-        {
-            primitiveType = "Integer";
-        }
-        else if (c instanceof BigInt)
-        {
-            primitiveType = "Integer";
-        }
-        else if (c instanceof Bit)
-        {
-            primitiveType = "Boolean";
-        }
-        else if (c instanceof Double || c instanceof Float)
-        {
-            primitiveType = "Float";
-        }
-        else if (c instanceof Decimal)
-        {
-            primitiveType = "Decimal";
-        }
-        else if (c instanceof Date)
-        {
-            primitiveType = "Date";
-        }
-        else if (c instanceof Timestamp)
-        {
-            primitiveType = "DateTime";
-        }
-        else
-        {
-            throw new RuntimeException("Implement support for '" + c.getClass().getName() + "'");
-        }
-        return (GenericType) processorSupport.type_wrapGenericType(_Package.getByUserPath(primitiveType, processorSupport));
+        return (GenericType) compileContext.pureModel.getExecutionSupport().getProcessorSupport().type_wrapGenericType(
+                platform_store_relational_functions.Root_meta_relational_metamodel_datatype_dataTypeToCompatiblePureType_DataType_1__Type_1_(
+                        c, compileContext.pureModel.getExecutionSupport()
+                )
+        );
     }
 
     @Override
@@ -885,6 +852,44 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                 scannedSources.add(HelperModelBuilder.getElementFullPath(((RootRelationalInstanceSetImplementation) setImplementation)._mainTableAlias()._database(), context.pureModel.getExecutionSupport()));
             }
         });
+    }
+
+    private void checkForDuplicateJoins(Database srcDatabase, CompileContext context)
+    {
+        List<Warning> warnings = Lists.mutable.empty();
+        if (srcDatabase.joins != null)
+        {
+            FastListMultimap<String, Join> nameToJoins = ListIterate.groupBy(srcDatabase.joins, join -> join.name);
+            nameToJoins.forEachKey(name ->
+            {
+                MutableList<Join> joins = nameToJoins.get(name);
+                if (joins.size() > 1)
+                {
+                    joins.forEach(join -> warnings.add(new Warning(join.sourceInformation, "Found joins with duplicate names: " + name)));
+                }
+            });
+        }
+
+        context.pureModel.addWarnings(warnings);
+    }
+
+    private void checkForDuplicateFilters(Database srcDatabase, CompileContext context)
+    {
+        List<Warning> warnings = Lists.mutable.empty();
+        if (srcDatabase.filters != null)
+        {
+            FastListMultimap<String, Filter> nameToFilters = ListIterate.groupBy(srcDatabase.filters, filter -> filter.name);
+            nameToFilters.forEachKey(name ->
+            {
+                MutableList<Filter> filters = nameToFilters.get(name);
+                if (filters.size() > 1)
+                {
+                    filters.forEach(filter -> warnings.add(new Warning(filter.sourceInformation, "Found filters with duplicate names: " + name)));
+                }
+            });
+        }
+
+        context.pureModel.addWarnings(warnings);
     }
 
     private static <T> void checkForDuplicates(List<T> list)
@@ -949,10 +954,5 @@ public class RelationalCompilerExtension implements IRelationalCompilerExtension
                 ._to(tblMap.to)
                 ._from(tbl);
         return tblMapper;
-    }
-
-    public static Root_meta_relational_metamodel_RelationalMapper getRelationalMapper(String fullPath)
-    {
-        return relationalMappersIndex.get(fullPath);
     }
 }

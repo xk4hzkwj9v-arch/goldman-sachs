@@ -158,6 +158,8 @@ public class TestUtils
     public static Field batchId = Field.builder().name(batchIdName).type(FieldType.of(DataType.INT, Optional.empty(), Optional.empty())).fieldAlias(batchIdName).build();
     public static Field batchIdIn = Field.builder().name(batchIdInName).type(FieldType.of(DataType.INT, Optional.empty(), Optional.empty())).primaryKey(true).fieldAlias(batchIdInName).build();
     public static Field batchIdOut = Field.builder().name(batchIdOutName).type(FieldType.of(DataType.INT, Optional.empty(), Optional.empty())).fieldAlias(batchIdOutName).build();
+    public static Field batchIdInInteger = Field.builder().name(batchIdInName).type(FieldType.of(DataType.INTEGER, Optional.empty(), Optional.empty())).primaryKey(true).fieldAlias(batchIdInName).build();
+    public static Field batchIdOutInteger = Field.builder().name(batchIdOutName).type(FieldType.of(DataType.INTEGER, Optional.empty(), Optional.empty())).fieldAlias(batchIdOutName).build();
     public static Field batchTimeIn = Field.builder().name(batchTimeInName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).primaryKey(true).fieldAlias(batchTimeInName).build();
     public static Field batchTimeOut = Field.builder().name(batchTimeOutName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).fieldAlias(batchTimeOutName).build();
     public static Field deleteIndicator = Field.builder().name(deleteIndicatorName).type(FieldType.of(DataType.VARCHAR, Optional.empty(), Optional.empty())).fieldAlias(deleteIndicatorName).build();
@@ -167,10 +169,13 @@ public class TestUtils
     public static Field from = Field.builder().name(fromName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).fieldAlias(fromName).primaryKey(true).build();
     public static Field through = Field.builder().name(throughName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).fieldAlias(throughName).build();
     public static Field index = Field.builder().name(indexName).type(FieldType.of(DataType.INT, Optional.empty(), Optional.empty())).primaryKey(true).fieldAlias(indexName).build();
+    public static Field indexInteger = Field.builder().name(indexName).type(FieldType.of(DataType.INTEGER, Optional.empty(), Optional.empty())).primaryKey(true).fieldAlias(indexName).build();
     public static Field dateTime = Field.builder().name(dateTimeName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).fieldAlias(dateTimeName).primaryKey(true).build();
     public static Field balance = Field.builder().name(balanceName).type(FieldType.of(DataType.BIGINT, Optional.empty(), Optional.empty())).fieldAlias(balanceName).build();
     public static Field startDateTime = Field.builder().name(startDateTimeName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).fieldAlias(startDateTimeName).primaryKey(true).build();
     public static Field endDateTime = Field.builder().name(endDateTimeName).type(FieldType.of(DataType.DATETIME, Optional.empty(), Optional.empty())).fieldAlias(endDateTimeName).build();
+    public static Field startDateTimeTimestamp = Field.builder().name(startDateTimeName).type(FieldType.of(DataType.TIMESTAMP, 6, null)).fieldAlias(startDateTimeName).primaryKey(true).build();
+    public static Field endDateTimeTimestamp = Field.builder().name(endDateTimeName).type(FieldType.of(DataType.TIMESTAMP, 6, null)).fieldAlias(endDateTimeName).build();
     public static Field dataSplit = Field.builder().name(dataSplitName).type(FieldType.of(DataType.BIGINT, Optional.empty(), Optional.empty())).primaryKey(true).fieldAlias(dataSplitName).build();
     public static Field batch = Field.builder().name(batchName).type(FieldType.of(DataType.INT, Optional.empty(), Optional.empty())).fieldAlias(batchName).primaryKey(true).build();
     public static Field rating = Field.builder().name(ratingName).type(FieldType.of(DataType.INT, Optional.empty(), Optional.empty())).fieldAlias(ratingName).build();
@@ -216,6 +221,24 @@ public class TestUtils
                 .addFields(startTime)
                 .addFields(expiryDate)
                 .addFields(digest)
+                .addFields(version)
+                .addFields(batchId)
+                .build()
+            )
+            .build();
+    }
+
+    public static DatasetDefinition getBasicMainTableWithVersionWithoutDigest()
+    {
+        return DatasetDefinition.builder()
+            .group(testSchemaName)
+            .name(mainTableName)
+            .schema(SchemaDefinition.builder()
+                .addFields(id)
+                .addFields(name)
+                .addFields(income)
+                .addFields(startTime)
+                .addFields(expiryDate)
                 .addFields(version)
                 .addFields(batchId)
                 .build()
@@ -297,6 +320,18 @@ public class TestUtils
             .addFields(startTime)
             .addFields(expiryDate)
             .addFields(digest)
+            .addFields(versionPk)
+            .build();
+    }
+
+    public static SchemaDefinition getStagingSchemaWithVersionWithoutDigest()
+    {
+        return SchemaDefinition.builder()
+            .addFields(id)
+            .addFields(name)
+            .addFields(income)
+            .addFields(startTime)
+            .addFields(expiryDate)
             .addFields(versionPk)
             .build();
     }
@@ -447,6 +482,15 @@ public class TestUtils
             .group(testSchemaName)
             .name(stagingTableName)
             .schema(getStagingSchemaWithVersion())
+            .build();
+    }
+
+    public static DatasetDefinition getStagingTableWithVersionWithoutDigest()
+    {
+        return DatasetDefinition.builder()
+            .group(testSchemaName)
+            .name(stagingTableName)
+            .schema(getStagingSchemaWithVersionWithoutDigest())
             .build();
     }
 
@@ -716,6 +760,27 @@ public class TestUtils
             .build();
     }
 
+    public static DatasetDefinition getUnitemporalMainTableWithVersionWithoutDigest()
+    {
+        return DatasetDefinition.builder()
+            .group(testSchemaName)
+            .name(mainTableName)
+            .schema(SchemaDefinition.builder()
+                .addFields(id)
+                .addFields(name)
+                .addFields(income)
+                .addFields(startTime)
+                .addFields(expiryDate)
+                .addFields(version)
+                .addFields(batchIdIn)
+                .addFields(batchIdOut)
+                .addFields(batchTimeIn)
+                .addFields(batchTimeOut)
+                .build()
+            )
+            .build();
+    }
+
     public static DatasetDefinition getUnitemporalIdBasedMainTable()
     {
         return DatasetDefinition.builder()
@@ -792,6 +857,25 @@ public class TestUtils
             .build();
     }
 
+    public static DatasetDefinition getEntityPriceMainTableWithoutDigest()
+    {
+        return DatasetDefinition.builder()
+                .group(testSchemaName)
+                .name(mainTableName)
+                .schema(SchemaDefinition.builder()
+                        .addFields(date)
+                        .addFields(entity)
+                        .addFields(price)
+                        .addFields(volume)
+                        .addFields(batchIdIn)
+                        .addFields(batchIdOut)
+                        .addFields(batchTimeIn)
+                        .addFields(batchTimeOut)
+                        .build()
+                )
+                .build();
+    }
+
     public static DatasetDefinition getEntityPriceIdBasedMainTable()
     {
         DatasetDefinition mainTable = DatasetDefinition.builder()
@@ -842,6 +926,21 @@ public class TestUtils
                 .build()
             )
             .build();
+    }
+
+    public static DatasetDefinition getEntityPriceStagingTableWithoutDigest()
+    {
+        return DatasetDefinition.builder()
+                .group(testSchemaName)
+                .name(stagingTableName)
+                .schema(SchemaDefinition.builder()
+                        .addFields(date)
+                        .addFields(entity)
+                        .addFields(price)
+                        .addFields(volume)
+                        .build()
+                )
+                .build();
     }
 
     public static DatasetDefinition getEntityPriceWithVersionStagingTable()
@@ -1233,6 +1332,41 @@ public class TestUtils
                 .addFields(version)
                 .addFields(deleteIndicator)
                 .addFields(dataSplit)
+                .build()
+            )
+            .build();
+    }
+
+    public static DatasetDefinition getBitemporalFromOnlyMainTableIdBasedSchemaEvolutionAddColumn()
+    {
+        return DatasetDefinition.builder()
+            .group(testSchemaName)
+            .name(mainTableName)
+            .schema(SchemaDefinition.builder()
+                .addFields(index)
+                .addFields(digest)
+                .addFields(startDateTime)
+                .addFields(endDateTime)
+                .addFields(batchIdIn)
+                .addFields(batchIdOut)
+                .build()
+            )
+            .build();
+    }
+
+    public static DatasetDefinition getExpectedBitemporalFromOnlyMainTableIdBased()
+    {
+        return DatasetDefinition.builder()
+            .group(testSchemaName)
+            .name(mainTableName)
+            .schema(SchemaDefinition.builder()
+                .addFields(indexInteger)
+                .addFields(balance)
+                .addFields(digestWithLength)
+                .addFields(startDateTimeTimestamp)
+                .addFields(endDateTimeTimestamp)
+                .addFields(batchIdInInteger)
+                .addFields(batchIdOutInteger)
                 .build()
             )
             .build();

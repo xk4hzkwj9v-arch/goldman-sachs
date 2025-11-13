@@ -42,7 +42,7 @@ Class meta::pure::mapping::MappingInstanceData
 
 Class meta::pure::mapping::StoreQuery
 {
-    fe : FunctionExpression[1];
+    vs : ValueSpecification[1];
     inScopeVars : Map<String, List<Any>>[1];
     store : Store[1];
     //sets : Pair<String, List<Any>>[*]; //inputs to either cross store ( query )
@@ -53,10 +53,10 @@ Class meta::pure::mapping::TabularDataSetImplementation extends TabularDataSet
   store : 	meta::pure::store::Store[1];
 }
 
-function meta::pure::mapping::sourceClass(setImplementation:SetImplementation[1], extensions:meta::pure::extension::Extension[*]): Class<Any>[1]
+function meta::pure::mapping::sourceClass(setImplementation:SetImplementation[1], extensions:meta::pure::extension::Extension[*]): Type[1]
 {
    $setImplementation->match([
-      pure: PureInstanceSetImplementation[1]             | $pure.srcClass->cast(@Class<Any>)->toOne()
+      pure: PureInstanceSetImplementation[1]             | $pure.srcClass->toOne()
    ]->concatenate($extensions.availableStores.extractSourceClassFromSetImplementation)->toOneMany());
 }
 
@@ -71,6 +71,16 @@ function meta::pure::mapping::buildClassMappingsByClassMap(mapping:Mapping[1]):M
                            ])));
 
     $mappingsInScope->meta::pure::router::routing::potentiallyResolveOperation($mapping, $allClassMappings)->groupBy(i | $i.class);
+}
+
+function meta::pure::mapping::buildClassMappingsById(mapping:Mapping[1]):Map<String,List<SetImplementation>>[1]
+{
+   $mapping->classMappings()->groupBy(m|$m.id);
+}
+
+function meta::pure::mapping::getClassMappingById(idToClassMapping: Map<String,List<SetImplementation>>[1], id: String[1]): SetImplementation[*]
+{
+  $idToClassMapping->get($id).values;
 }
 
 function meta::pure::mapping::mergeMappings(mappings: Mapping[1..*]):Mapping[1]
@@ -136,15 +146,30 @@ function meta::pure::mapping::allEnumerationMappings(m: Mapping[1]): Enumeration
   $m.enumerationMappings->concatenate($m.includes->map(i | $i.included->allEnumerationMappings()))
 }
 
+function meta::pure::mapping::valueTransformerEquality(a:ValueTransformer<Any>[0..1], b:ValueTransformer<Any>[0..1]):Boolean[1]
+{
+  ($a->isEmpty() && $b->isEmpty()) || ($a->isNotEmpty() && $b->isNotEmpty() && $a->type() == $b->type() && $a->match([
+                                                                                                                      i:EnumerationMapping<Any>[1]| $i.enumeration == $b->cast(@EnumerationMapping<Any>).enumeration && enumValueMappingsEquality($i.enumValueMappings->zip($b->cast(@EnumerationMapping<Any>).enumValueMappings));,
+                                                                                                                      v:ValueTransformer<Any>[1]| fail('UnSupported Operation: Only supports EnumerationMapping')
+                                                                                                                    ]))
+}
 
+function meta::pure::mapping::enumValueMappingsEquality(pairs:Pair<EnumValueMapping,EnumValueMapping>[*]):Boolean[1]
+{  
+  $pairs.first.enum == $pairs.second.enum && $pairs.first.sourceValues == $pairs.second.sourceValues
+}
 
-
-
-
-
-
-
-
+function meta::pure::mapping::allSuperSetImplementations(set :PropertyMappingsImplementation[1], m:Mapping[1]):PropertyMappingsImplementation[*]
+{
+      if ($set.superSetImplementationId->isEmpty(),
+       | [],
+       | let superMapping = $m->classMappingById($set.superSetImplementationId->toOne());
+         if($superMapping->isEmpty(),
+            | [],
+            |$superMapping->toOne()->cast(@PropertyMappingsImplementation)->allSuperSetImplementations($m)->concatenate($superMapping->toOne()->cast(@PropertyMappingsImplementation))
+         );
+    );
+}
 
 function meta::pure::router::clustering::resolveInstanceSetImplementations(o:OperationSetImplementation[1]):InstanceSetImplementation[*]
 {
@@ -225,6 +250,14 @@ function meta::pure::router::routing::findMappingsFromProperty(p:AbstractPropert
    );
 }
 
+function meta::pure::router::routing::allSuperSetImplementationIds(idToClassMapping:Map<String, List<SetImplementation>>[1], id:String[1]):String[*]
+{
+    let setImplementation = getClassMappingById($idToClassMapping, $id);
+    $id->concatenate(if ($setImplementation->isEmpty() || $setImplementation.superSetImplementationId->isEmpty(),
+                         | [],
+                         | $idToClassMapping->allSuperSetImplementationIds($setImplementation.superSetImplementationId->toOne())));
+}
+
 function meta::pure::router::routing::inlineEmbeddedMapping(i:InlineEmbeddedSetImplementation[1], m:Mapping[1]):EmbeddedSetImplementation[1]
 {
     let cm = $m->classMappingById($i.inlineSetImplementationId);
@@ -254,6 +287,46 @@ function <<access.private>> meta::pure::router::operations::getMappedLeafClasses
     let foundClassMapping = $state.routingStrategy->cast(@meta::pure::router::store::metamodel::StoreMappingRoutingStrategy).classMappingsForClass($class);
     let mappedClass = if($foundClassMapping->isEmpty(), | $leafMostMappedClass, | $class);
     if($specs->isEmpty(), | $mappedClass, | $specs->map(s | $s->getMappedLeafClasses_recursive($mappedClass, $mapping, $state)));
+}
+
+function meta::pure::mapping::from<T|m>(t:T[m], packageableRuntime:meta::pure::runtime::PackageableRuntime[1]):T[m]
+{
+   $t->from($packageableRuntime.runtimeValue);
+}
+
+function meta::pure::mapping::from<T|m>(t:T[m], m:meta::pure::mapping::Mapping[1], packageableRuntime:meta::pure::runtime::PackageableRuntime[1]):T[m]
+{
+   $t->from($m, $packageableRuntime.runtimeValue);
+}
+
+function meta::pure::mapping::from(tds:TabularDataSet[1], mapping:Mapping[1], packageableRuntime:meta::pure::runtime::PackageableRuntime[1]):TabularDataSet[1]
+{
+   $tds->from($mapping, $packageableRuntime.runtimeValue);
+}
+
+function meta::pure::mapping::from(tds:TabularDataSet[1], mapping:Mapping[1], packageableRuntime:meta::pure::runtime::PackageableRuntime[1], executionContext:meta::pure::runtime::ExecutionContext[1]):TabularDataSet[1]
+{
+   $tds->from($mapping, $packageableRuntime.runtimeValue, $executionContext);
+}
+
+function meta::pure::mapping::with<T|m>(t:T[m], packageableRuntime:meta::pure::runtime::PackageableRuntime[1]):T[m]
+{
+   $t->with($packageableRuntime.runtimeValue);
+}
+
+function meta::pure::mapping::with<T|m>(t:T[m], m:meta::pure::mapping::Mapping[1], packageableRuntime:meta::pure::runtime::PackageableRuntime[1]):T[m]
+{
+   $t->with($m, $packageableRuntime.runtimeValue);
+}
+
+function meta::pure::mapping::with<T|m>(t:T[m], runtime:Runtime[1]):T[m]
+{
+   $t->from($runtime);
+}
+
+function meta::pure::mapping::with<T|m>(t:T[m], m:meta::pure::mapping::Mapping[1], runtime:Runtime[1]):T[m]
+{
+   $t->from($m, $runtime);
 }
 
 function <<functionType.NotImplementedFunction>> meta::pure::mapping::from<T|m>(t:T[m], runtime:Runtime[1]):T[m]

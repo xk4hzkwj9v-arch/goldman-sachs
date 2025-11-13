@@ -32,14 +32,28 @@ import org.eclipse.collections.impl.factory.Lists;
 import org.eclipse.collections.impl.set.mutable.primitive.IntHashSet;
 import org.eclipse.collections.impl.tuple.Tuples;
 import org.eclipse.collections.impl.utility.ArrayIterate;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.function.LambdaFunction;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.type.FunctionType;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.SimpleFunctionExpression;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.ValueSpecification;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.VariableExpression;
+import org.finos.legend.pure.m3.coreinstance.meta.pure.metamodel.valuespecification.VariableExpressionAccessor;
+import org.finos.legend.pure.m3.navigation.ProcessorSupport;
+import org.finos.legend.pure.m3.navigation.function.Function;
+import org.finos.legend.pure.m4.coreinstance.primitive.date.DateFunctions;
+import org.finos.legend.pure.m4.coreinstance.primitive.date.PureDate;
 import org.finos.legend.pure.runtime.java.extension.external.relation.shared.window.SortDirection;
 import org.finos.legend.pure.runtime.java.extension.external.relation.shared.window.SortInfo;
 import org.finos.legend.pure.runtime.java.extension.external.relation.shared.window.Window;
+import org.eclipse.collections.impl.utility.ListIterate;
 
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Array;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.Objects;
 
 public abstract class TestTDS
@@ -92,6 +106,11 @@ public abstract class TestTDS
                 case DOUBLE:
                 {
                     testTDS.dataByColumnName.put(col, new double[(int) this.rowCount]);
+                    break;
+                }
+                case DATETIME_AS_LONG:
+                {
+                    testTDS.dataByColumnName.put(col, new PureDate[(int) this.rowCount]);
                     break;
                 }
                 default:
@@ -147,6 +166,18 @@ public abstract class TestTDS
                             ((String[]) c.data())[i] = null;
                         }
                     }
+                    break;
+                case DATETIME_AS_LONG:
+                    PureDate[] dates = new PureDate[(int) this.rowCount];
+                    dataByColumnName.put(c.name(), dates);
+                    for (int i = 0; i < this.rowCount; i++)
+                    {
+                        long value = ((long[]) c.data())[i];
+                        dates[i] = value == Long.MIN_VALUE ? null : DateFunctions.fromDate(new Date(value / 1000000));
+                    }
+                    break;
+                default:
+                    throw new RuntimeException(c.dataType() + " not supported yet!");
             }
         });
     }
@@ -179,9 +210,6 @@ public abstract class TestTDS
                 case STRING:
                 {
                     this.dataByColumnName.put(p.getOne(), new String[(int) this.rowCount]);
-                    boolean[] array = new boolean[(int) this.rowCount];
-                    Arrays.fill(array, Boolean.TRUE);
-                    this.isNullByColumn.put(p.getOne(), array);
                     break;
                 }
                 case FLOAT:
@@ -193,6 +221,9 @@ public abstract class TestTDS
                     this.isNullByColumn.put(p.getOne(), array);
                     break;
                 }
+                case DATETIME_AS_LONG:
+                    this.dataByColumnName.put(p.getOne(), new PureDate[(int) this.rowCount]);
+                    break;
                 default:
                     throw new RuntimeException("ERROR " + columnType.get(p.getOne()) + " not supported yet!");
             }
@@ -225,6 +256,9 @@ public abstract class TestTDS
                 case STRING:
                     res.dataByColumnName.put(c.getOne(), new String[1]);
                     break;
+                case DATETIME_AS_LONG:
+                    res.dataByColumnName.put(c.getOne(), new PureDate[1]);
+                    break;
                 default:
                     throw new RuntimeException("ERROR " + columnType.get(c.getTwo()) + " not supported yet!");
             }
@@ -235,15 +269,15 @@ public abstract class TestTDS
     private static SinkFactory makeMySinkFactory()
     {
         return SinkFactory.arrays(
-                Byte.MIN_VALUE,
-                Short.MIN_VALUE,
-                Integer.MIN_VALUE,
-                Long.MIN_VALUE,
-                -Float.MAX_VALUE,
-                -Double.MAX_VALUE,
-                Byte.MIN_VALUE,
-                Character.MIN_VALUE,
-                "null",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 Long.MIN_VALUE,
                 Long.MIN_VALUE);
     }
@@ -252,7 +286,7 @@ public abstract class TestTDS
     {
         try
         {
-            return CsvReader.read(CsvSpecs.csv(), new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), SinkFactory.arrays());
+            return CsvReader.read(CsvSpecs.csv(), new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), makeMySinkFactory());
         }
         catch (Exception e)
         {
@@ -268,6 +302,7 @@ public abstract class TestTDS
         MutableList<String> columnOrdered = Lists.mutable.empty();
         columnOrdered.addAll(this.columnsOrdered);
         columnOrdered.addAll(otherTDS.columnsOrdered);
+        columnOrdered = columnOrdered.distinct();
         TestTDS res = newTDS(columnOrdered, columnTypes, (int) (rowCount * otherTDS.rowCount));
 
         for (int i = 0; i < this.rowCount; i++)
@@ -318,6 +353,11 @@ public abstract class TestTDS
                 nullAsObject[row] = nullAsObjectSrc[srcRow];
                 break;
             }
+            case DATETIME_AS_LONG:
+            {
+                ((PureDate[]) dataAsObject)[row] = ((PureDate[]) srcTDS.dataByColumnName.get(columnName))[srcRow];
+                break;
+            }
             default:
                 throw new RuntimeException("ERROR " + columnType.get(columnName) + " not supported yet!");
         }
@@ -360,6 +400,11 @@ public abstract class TestTDS
                 {
                     copy = Arrays.copyOf((double[]) dataAsObject, (int) rowCount);
                     copyIsNull = Arrays.copyOf((boolean[]) isNullByColumn.get(columnName), (int) rowCount);
+                    break;
+                }
+                case DATETIME_AS_LONG:
+                {
+                    copy = Arrays.copyOf((PureDate[]) dataAsObject, (int) rowCount);
                     break;
                 }
                 default:
@@ -452,8 +497,23 @@ public abstract class TestTDS
                     copy.isNullByColumn.put(columnName, isNullTarget);
                     break;
                 }
+                case DATETIME_AS_LONG:
+                {
+                    PureDate[] src = (PureDate[]) dataAsObject;
+                    PureDate[] target = new PureDate[(int) copy.rowCount - size];
+                    int j = 0;
+                    for (int i = 0; i < copy.rowCount; i++)
+                    {
+                        if (!rows.contains(i))
+                        {
+                            target[j++] = src[i];
+                        }
+                    }
+                    copy.dataByColumnName.put(columnName, target);
+                    break;
+                }
                 default:
-                    throw new RuntimeException("ERROR " + copy.columnType.get(columnName) + " not supported in drop!");
+                    throw new RuntimeException("ERROR " + copy.columnType.get(columnName) + " not supported yet!");
             }
         });
         copy.rowCount = copy.rowCount - size;
@@ -510,6 +570,13 @@ public abstract class TestTDS
                     System.arraycopy((double[]) dataAsObject2, 0, _copy, (int) rowCount, (int) tds2.rowCount);
                     copy = _copy;
                     newIsNull = concatenate((boolean[]) isNullByColumn.get(columnName), (boolean[]) tds2.isNullByColumn.get(columnName));
+                    break;
+                }
+                case DATETIME_AS_LONG:
+                {
+                    PureDate[] _copy = Arrays.copyOf((PureDate[]) dataAsObject1, (int) result.rowCount);
+                    System.arraycopy((PureDate[]) dataAsObject2, 0, _copy, (int) rowCount, (int) tds2.rowCount);
+                    copy = _copy;
                     break;
                 }
                 default:
@@ -645,6 +712,11 @@ public abstract class TestTDS
                 {
                     copy.dataByColumnName.put(columnName, Arrays.copyOfRange((double[]) dataAsObject, from, to));
                     copy.isNullByColumn.put(columnName, Arrays.copyOfRange(isNull, from, to));
+                    break;
+                }
+                case DATETIME_AS_LONG:
+                {
+                    copy.dataByColumnName.put(columnName, Arrays.copyOfRange((PureDate[]) dataAsObject, from, to));
                     break;
                 }
                 default:
@@ -798,6 +870,30 @@ public abstract class TestTDS
                     }
                     break;
                 }
+                case DATETIME_AS_LONG:
+                {
+                    PureDate[] src = (PureDate[]) dataAsObject;
+                    PureDate val = src[start];
+                    int subStart = start;
+                    for (int i = start; i < end; i++)
+                    {
+                        if (!Objects.equals(src[i], val) || (Objects.equals(src[i], val) && i == end - 1))
+                        {
+                            int realEnd = (Objects.equals(src[i], val) && i == end - 1) ? end : i;
+                            if (sortInfos.size() > 1)
+                            {
+                                sort(copy, sortInfos.subList(1, sortInfos.size()), subStart, realEnd, ranges);
+                            }
+                            else
+                            {
+                                ranges.add(Tuples.pair(subStart, realEnd));
+                            }
+                            val = src[i];
+                            subStart = i;
+                        }
+                    }
+                    break;
+                }
             }
         }
         if (ranges.getLast() != null)
@@ -881,8 +977,24 @@ public abstract class TestTDS
                 this.reorder(copy, list.collect(Pair::getOne), start, end);
                 break;
             }
+            case DATETIME_AS_LONG:
+            {
+                PureDate[] src = (PureDate[]) dataAsObject;
+                MutableList<Pair<Integer, PureDate>> list = Lists.mutable.empty();
+                for (int i = start; i < end; i++)
+                {
+                    list.add(Tuples.pair(i, src[i]));
+                }
+                list.sortThisBy(Pair::getTwo);
+                if (sortInfo.direction == SortDirection.DESC)
+                {
+                    list.reverseThis();
+                }
+                this.reorder(copy, list.collect(Pair::getOne), start, end);
+                break;
+            }
             default:
-                throw new RuntimeException("ERROR " + columnType.get(columnName) + " not supported in drop!");
+                throw new RuntimeException("ERROR " + columnType.get(columnName) + " not supported yet!");
         }
     }
 
@@ -948,15 +1060,26 @@ public abstract class TestTDS
                     System.arraycopy(isNullResult, 0, isNull, start, end - start);
                     break;
                 }
+                case DATETIME_AS_LONG:
+                {
+                    PureDate[] src = (PureDate[]) dataAsObject;
+                    PureDate[] result = new PureDate[(int) copy.rowCount];
+                    for (int i = 0; i < indices.size(); i++)
+                    {
+                        result[i] = src[indices.get(i)];
+                    }
+                    System.arraycopy(result, 0, src, start, end - start);
+                    break;
+                }
                 default:
-                    throw new RuntimeException("ERROR " + copy.columnType.get(columnName) + " not supported in drop!");
+                    throw new RuntimeException("ERROR " + copy.columnType.get(columnName) + " not supported yet!");
             }
         }
     }
 
     public String toString()
     {
-        RichIterable<String> columns = this.dataByColumnName.keysView();
+        RichIterable<String> columns = this.columnsOrdered;
         MutableList<String> rows = Lists.mutable.empty();
         for (int i = 0; i < rowCount; i++)
         {
@@ -986,8 +1109,13 @@ public abstract class TestTDS
                     {
                         return isNull[finalI] ? "NULL" : ((double[]) dataAsObject)[finalI];
                     }
+                    case DATETIME_AS_LONG:
+                    {
+                        PureDate res = ((PureDate[]) dataAsObject)[finalI];
+                        return res == null ? "NULL" : DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.of("UTC")).format(res.getCalendar().toInstant());
+                    }
                     default:
-                        return "";
+                        throw new RuntimeException(columnType.get(columnName) + " is not supported yet!");
                 }
             }).makeString(", "));
         }
@@ -1066,6 +1194,11 @@ public abstract class TestTDS
                 case DOUBLE:
                 {
                     valid = valid && ((double[]) firstDataAsObject)[rowFirst] == ((double[]) secondDataAsObject)[rowSecond];
+                    break;
+                }
+                case DATETIME_AS_LONG:
+                {
+                    valid = valid && Objects.equals(((PureDate[]) firstDataAsObject)[rowFirst], (((PureDate[]) secondDataAsObject)[rowSecond]));
                     break;
                 }
                 default:
@@ -1176,4 +1309,267 @@ public abstract class TestTDS
             return -1;
         }
     }
+
+    static class PivotColumnInfo
+    {
+        private final MutableList<Pair<String, String>> columnValues;
+        private final String aggColumnName;
+        private final DataType columnType;
+        private final String columnName;
+
+        public PivotColumnInfo(MutableList<Pair<String, String>> columnValues, String aggColumnName, DataType columnType)
+        {
+            this.columnValues = columnValues;
+            this.aggColumnName = aggColumnName;
+            this.columnType = columnType;
+            // TODO: we might need to rethink this column naming strategy, it could break in some edge cases
+            this.columnName = ListIterate.collect(columnValues, Pair::getTwo).with(aggColumnName).select(Objects::nonNull).makeString("__|__");
+        }
+
+        public String getColumnName()
+        {
+            return this.columnName;
+        }
+
+        public String getAggColumnName()
+        {
+            return this.aggColumnName;
+        }
+
+        public DataType getColumnType()
+        {
+            return this.columnType;
+        }
+
+        public boolean match(TestTDS tds, int row)
+        {
+            return columnValues.allSatisfy(col ->
+            {
+                DataType columnType = tds.columnType.get(col.getOne());
+                switch (columnType)
+                {
+                    case INT:
+                    {
+                        return ((Integer) ((int[]) tds.dataByColumnName.get(col.getOne()))[row]).toString().equals(col.getTwo());
+                    }
+                    case CHAR:
+                    {
+                        return ((Character) ((char[]) tds.dataByColumnName.get(col.getOne()))[row]).toString().equals(col.getTwo());
+                    }
+                    case STRING:
+                    {
+                        return ((String[]) tds.dataByColumnName.get(col.getOne()))[row].equals(col.getTwo());
+                    }
+                    case DOUBLE:
+                    {
+                        return ((Double) ((double[]) tds.dataByColumnName.get(col.getOne()))[row]).toString().equals(col.getTwo());
+                    }
+                    case DATETIME_AS_LONG:
+                    {
+                        return (((PureDate[]) tds.dataByColumnName.get(col.getOne()))[row]).toString().equals(col.getTwo());
+                    }
+                    default:
+                        throw new RuntimeException("ERROR " + columnType + " not supported yet!");
+                }
+            });
+        }
+    }
+
+    // TODO: clean this up so this is more readable and properly leverage the fundamental methods like sort()
+    public TestTDS applyPivot(ListIterable<String> nonTransposeColumns, ListIterable<String> pivotColumns, ListIterable<String> aggColumns)
+    {
+        // compute the different unique combinations of values
+        Pair<TestTDS, MutableList<Pair<Integer, Integer>>> sortedByPivotColumns = this.sort(pivotColumns.collect(c -> new SortInfo(c, SortDirection.ASC)));
+        MutableList<PivotColumnInfo> newColumns = Lists.mutable.empty();
+        for (int i = 0; i < sortedByPivotColumns.getTwo().size(); i++)
+        {
+            Pair<Integer, Integer> r = sortedByPivotColumns.getTwo().get(i);
+            for (String aggColumnName : aggColumns)
+            {
+                newColumns.add(new PivotColumnInfo(pivotColumns.collect(c ->
+                {
+                    Object valuesAsObject = sortedByPivotColumns.getOne().dataByColumnName.get(c);
+                    DataType columnType = this.columnType.get(c);
+                    switch (columnType)
+                    {
+                        case INT:
+                        {
+                            return Tuples.pair(c, ((Integer) ((int[]) valuesAsObject)[r.getOne()]).toString());
+                        }
+                        case CHAR:
+                        {
+                            return Tuples.pair(c, ((Character) ((char[]) valuesAsObject)[r.getOne()]).toString());
+                        }
+                        case STRING:
+                        {
+                            return Tuples.pair(c, ((String[]) valuesAsObject)[r.getOne()]);
+                        }
+                        case DOUBLE:
+                        {
+                            return Tuples.pair(c, ((Double) ((double[]) valuesAsObject)[r.getOne()]).toString());
+                        }
+                        case DATETIME_AS_LONG:
+                        {
+                            return Tuples.pair(c, (((PureDate[]) valuesAsObject)[r.getOne()]).toString());
+                        }
+
+                        default:
+                            throw new RuntimeException("ERROR " + columnType + " not supported yet!");
+                    }
+                }).toList(), aggColumnName, this.columnType.get(aggColumnName)));
+            }
+        }
+
+        Pair<TestTDS, MutableList<Pair<Integer, Integer>>> sortedByNonTransposeColumns = this.sort(nonTransposeColumns.collect(c -> new SortInfo(c, SortDirection.ASC)));
+        TestTDS result = this._distinct(sortedByNonTransposeColumns.getTwo()).removeColumns(this.columnsOrdered.reject(nonTransposeColumns::contains).toSet());
+        result = newColumns.injectInto(result, (tds, newColInfo) ->
+        {
+            int size = (int) tds.rowCount;
+            String name = newColInfo.getColumnName();
+            Object dataAsObject;
+            boolean[] isNull = new boolean[size];
+            Arrays.fill(isNull, Boolean.TRUE);
+            switch (newColInfo.getColumnType())
+            {
+                case INT:
+                {
+                    int[] values = new int[size];
+                    for (int i = 0; i < size; i++)
+                    {
+                        for (int j = sortedByNonTransposeColumns.getTwo().get(i).getOne(); j < sortedByNonTransposeColumns.getTwo().get(i).getTwo(); j++)
+                        {
+                            if (newColInfo.match(sortedByNonTransposeColumns.getOne(), j))
+                            {
+                                values[i] = ((int[]) sortedByNonTransposeColumns.getOne().dataByColumnName.get(newColInfo.getAggColumnName()))[j];
+                                isNull[i] = Boolean.FALSE;
+                            }
+                        }
+                    }
+                    dataAsObject = values;
+                    break;
+                }
+                case STRING:
+                {
+                    String[] values = new String[size];
+                    for (int i = 0; i < size; i++)
+                    {
+                        for (int j = sortedByNonTransposeColumns.getTwo().get(i).getOne(); j < sortedByNonTransposeColumns.getTwo().get(i).getTwo(); j++)
+                        {
+                            if (newColInfo.match(sortedByNonTransposeColumns.getOne(), j))
+                            {
+                                values[i] = ((String[]) sortedByNonTransposeColumns.getOne().dataByColumnName.get(newColInfo.getAggColumnName()))[j];
+                            }
+                        }
+                    }
+                    dataAsObject = values;
+                    break;
+                }
+                case CHAR:
+                {
+                    char[] values = new char[size];
+                    for (int i = 0; i < size; i++)
+                    {
+                        for (int j = sortedByNonTransposeColumns.getTwo().get(i).getOne(); j < sortedByNonTransposeColumns.getTwo().get(i).getTwo(); j++)
+                        {
+                            if (newColInfo.match(sortedByNonTransposeColumns.getOne(), j))
+                            {
+                                values[i] = ((char[]) sortedByNonTransposeColumns.getOne().dataByColumnName.get(newColInfo.getAggColumnName()))[j];
+                                isNull[i] = Boolean.FALSE;
+                            }
+                        }
+                    }
+                    dataAsObject = values;
+                    break;
+                }
+                case DOUBLE:
+                {
+                    double[] values = new double[size];
+                    for (int i = 0; i < size; i++)
+                    {
+                        for (int j = sortedByNonTransposeColumns.getTwo().get(i).getOne(); j < sortedByNonTransposeColumns.getTwo().get(i).getTwo(); j++)
+                        {
+                            if (newColInfo.match(sortedByNonTransposeColumns.getOne(), j))
+                            {
+                                values[i] = ((double[]) sortedByNonTransposeColumns.getOne().dataByColumnName.get(newColInfo.getAggColumnName()))[j];
+                                isNull[i] = Boolean.FALSE;
+                            }
+                        }
+                    }
+                    dataAsObject = values;
+                    break;
+                }
+                case DATETIME_AS_LONG:
+                {
+                    PureDate[] values = new PureDate[size];
+                    for (int i = 0; i < size; i++)
+                    {
+                        for (int j = sortedByNonTransposeColumns.getTwo().get(i).getOne(); j < sortedByNonTransposeColumns.getTwo().get(i).getTwo(); j++)
+                        {
+                            if (newColInfo.match(sortedByNonTransposeColumns.getOne(), j))
+                            {
+                                values[i] = ((PureDate[]) sortedByNonTransposeColumns.getOne().dataByColumnName.get(newColInfo.getAggColumnName()))[j];
+                            }
+                        }
+                    }
+                    dataAsObject = values;
+                    break;
+                }
+                default:
+                {
+                    throw new RuntimeException("ERROR " + newColInfo.getColumnType() + " not supported yet!");
+                }
+            }
+            tds.dataByColumnName.put(name, dataAsObject);
+            if (!newColInfo.getColumnType().equals(DataType.STRING) && !newColInfo.getColumnType().equals(DataType.DATETIME_AS_LONG))
+            {
+                tds.isNullByColumn.put(name, isNull);
+            }
+            tds.columnsOrdered.add(name);
+            tds.columnType.put(name, newColInfo.getColumnType());
+            return tds;
+        });
+
+        return result;
+    }
+
+    public MutableList<Pair<String, DataType>> getColumnWithTypes()
+    {
+        return this.columnsOrdered.collect(col -> Tuples.pair(col, this.columnType.get(col)));
+    }
+
+
+    public TestTDS sortForOuterJoin(boolean isLeft, LambdaFunction<?> lambdaFunction, ProcessorSupport processorSupport)
+    {
+        FunctionType fType = (FunctionType) Function.computeFunctionType(lambdaFunction, processorSupport);
+        ValueSpecification vs = lambdaFunction._expressionSequence().getFirst();
+        if (vs instanceof SimpleFunctionExpression)
+        {
+            SimpleFunctionExpression fe = (SimpleFunctionExpression) vs;
+            String funcName = fe._func().getName();
+            String truncatedFuncName = funcName.substring(0, funcName.indexOf("_"));
+            if (Sets.mutable.with("lessThan", "greaterThan", "lessThanEquals", "greaterThanEquals").contains(truncatedFuncName))
+            {
+                SortDirection sortDirection = Sets.mutable.with("lessThan", "lessThanEquals").contains(truncatedFuncName) ? SortDirection.ASC : SortDirection.DESC;
+                ValueSpecification left = fe._parametersValues().toList().get(0);
+                ValueSpecification right = fe._parametersValues().toList().get(1);
+                if (left instanceof SimpleFunctionExpression && right instanceof SimpleFunctionExpression)
+                {
+                    SimpleFunctionExpression leftF = (SimpleFunctionExpression) left;
+                    SimpleFunctionExpression rightF = (SimpleFunctionExpression) right;
+                    MutableList<String> signatureParameters = fType._parameters().collect(VariableExpressionAccessor::_name).toList();
+                    String leftName = (((VariableExpression) leftF._parametersValues().getFirst())._name());
+                    if (leftName.equals(signatureParameters.get(0)))
+                    {
+                        return this.sort(new SortInfo(isLeft ? leftF._func()._name() : rightF._func()._name(), sortDirection)).getOne();
+                    }
+                    else
+                    {
+                        return this.sort(new SortInfo(isLeft ? rightF._func()._name() : leftF._func()._name(), sortDirection)).getOne();
+                    }
+                }
+            }
+        }
+        return this;
+    }
+
 }

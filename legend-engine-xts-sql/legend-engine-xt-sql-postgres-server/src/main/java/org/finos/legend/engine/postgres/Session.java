@@ -26,13 +26,17 @@ import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
+
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.finos.legend.engine.language.sql.grammar.from.SQLGrammarParser;
 import org.finos.legend.engine.language.sql.grammar.from.antlr4.SqlBaseParser;
 import org.finos.legend.engine.postgres.handler.PostgresPreparedStatement;
@@ -49,13 +53,12 @@ public class Session implements AutoCloseable
 {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Session.class);
-    private final Map<String, Prepared> parsed = new HashMap<>();
-    private final Map<String, Portal> portals = new HashMap<>();
+    public static final String FAILED_TO_EXECUTE = "Failed to execute";
+    private final Map<String, Prepared> parsed = new ConcurrentHashMap<>();
+    private final Map<String, Portal> portals = new ConcurrentHashMap<>();
     private final ExecutionDispatcher dispatcher;
-    private ExecutorService executorService;
-    private CompletableFuture<?> activeExecution;
-
-    private Identity identity;
+    private final ExecutorService executorService;
+    private final Identity identity;
 
     public Session(SessionHandler dataSessionHandler, SessionHandler metaDataSessionHandler, ExecutorService executorService, Identity identity)
     {
@@ -71,25 +74,13 @@ public class Session implements AutoCloseable
         return identity;
     }
 
-    public CompletableFuture<?> sync()
+    public void sync()
     {
         //TODO do we need to handle batch requests?
         LOGGER.info("Sync");
-        if (activeExecution == null)
-        {
-            CompletableFuture<String> completableFuture = new CompletableFuture<>();
-            completableFuture.complete(null);
-            return completableFuture;
-        }
-        else
-        {
-            CompletableFuture result = activeExecution;
-            activeExecution = null;
-            return result;
-        }
     }
 
-    public void parse(String statementName, String query, List<Integer> paramTypes)
+    void parse(String statementName, String query, List<Integer> paramTypes)
     {
         if (LOGGER.isDebugEnabled())
         {
@@ -100,7 +91,7 @@ public class Session implements AutoCloseable
         Prepared p = new Prepared();
         p.name = statementName;
         p.sql = query;
-        p.paramType = paramTypes.toArray(new Integer[] {});
+        p.paramType = paramTypes.toArray(new Integer[]{});
 
         if (query != null)
         {
@@ -153,9 +144,7 @@ public class Session implements AutoCloseable
         return stmt.paramType[idx];
     }
 
-
-    public void bind(String portalName, String statementName, List<Object> params,
-                     FormatCodes.FormatCode[] resultFormatCodes)
+    void bind(String portalName, String statementName, List<Object> params, FormatCodes.FormatCode[] resultFormatCodes)
     {
         if (LOGGER.isDebugEnabled())
         {
@@ -166,12 +155,6 @@ public class Session implements AutoCloseable
 
         Portal portal = new Portal(portalName, preparedStmt, resultFormatCodes);
         portals.put(portalName, portal);
-/*        if (oldPortal != null) {
-            // According to the wire protocol spec named portals should be removed explicitly and only
-            // unnamed portals are implicitly closed/overridden.
-            // We don't comply with the spec because we allow batching of statements, see #execute
-            oldPortal.closeActiveConsumer();
-        }*/
 
         PostgresPreparedStatement preparedStatement = portal.prep.prep;
         for (int i = 0; i < params.size(); i++)
@@ -187,8 +170,7 @@ public class Session implements AutoCloseable
         }
     }
 
-
-    public DescribeResult describe(char type, String portalOrStatement)
+    DescribeResult describe(char type, String portalOrStatement)
     {
         if (LOGGER.isDebugEnabled())
         {
@@ -196,7 +178,7 @@ public class Session implements AutoCloseable
         }
         Tracer tracer = OpenTelemetryUtil.getTracer();
         Span span = tracer.spanBuilder("Session Describe").startSpan();
-        try (Scope scope = span.makeCurrent())
+        try (Scope ignored = span.makeCurrent())
         {
             span.setAttribute("type", String.valueOf(type));
             span.setAttribute("name", portalOrStatement);
@@ -263,15 +245,6 @@ public class Session implements AutoCloseable
     }
 
 
-    public String getQuery(String portalName)
-    {
-        return getSafePortal(portalName).prep.sql;
-    }
-
-
-    /*TransactionState transactionState();
-     */
-
     public void close()
     {
         clearState();
@@ -323,39 +296,27 @@ public class Session implements AutoCloseable
                 }
                 parsed.remove(prepared.name);
                 return;
-
-               /* if (prepared != null) {
-                    Iterator<Map.Entry<String, Portal>> it = portals.entrySet().iterator();
-                    while (it.hasNext()) {
-                        Map.Entry<String, Portal> entry = it.next();
-                        Portal portal = entry.getValue();
-                        if (portal.prep.equals(prepared)) {
-                            try {
-                                portal.prep.prep.close();
-                            } catch (SQLException e) {
-                                throw new RuntimeException(e);
-                            }
-                            it.remove();
-                        }
-                    }
-                }
-                return;*/
             }
             default:
                 throw new PostgresServerException("Invalid type: " + type + ", valid types are: [P, S]");
         }
     }
 
-    public CompletableFuture<?> execute(String portalName, int maxRows, ResultSetReceiver resultSetReceiver)
+    CompletableFuture<Void> execute(String portalName, int maxRows, Function<String, ResultSetReceiver> resultSetReceiverProvider)
     {
         Tracer tracer = OpenTelemetryUtil.getTracer();
         Span span = tracer.spanBuilder("Session Execute").startSpan();
-        try (Scope scope = span.makeCurrent())
+        try (Scope ignored1 = span.makeCurrent())
         {
             Portal portal = getSafePortal(portalName);
+            String sql = portal.prep.sql;
+            span.setAttribute("portal.name", portalName);
+            span.setAttribute("query", sql);
+            span.setAttribute("user", identity.getName());
+            ResultSetReceiver resultSetReceiver = resultSetReceiverProvider.apply(sql);
             if (LOGGER.isDebugEnabled())
             {
-                LOGGER.debug("Executing query {}/{} ", portalName, portal.prep.sql);
+                LOGGER.debug("Executing query {}/{} ", portalName, sql);
             }
 
             //TODO IDENTIFY THE USE CASE
@@ -363,26 +324,17 @@ public class Session implements AutoCloseable
             if (preparedStatement == null)
             {
                 resultSetReceiver.allFinished();
-                return CompletableFuture.completedFuture(Boolean.TRUE);
+                return CompletableFuture.completedFuture(null);
             }
-
             preparedStatement.setMaxRows(maxRows);
-            Context.taskWrapping(executorService).submit(new PreparedStatementExecutionTask(preparedStatement, resultSetReceiver));
-
-            if (activeExecution == null)
-            {
-                activeExecution = resultSetReceiver.completionFuture();
-            }
-            else
-            {
-                activeExecution = activeExecution
-                        .thenCompose(ignored -> resultSetReceiver.completionFuture());
-            }
-            return activeExecution;
+            PreparedStatementExecutionTask task = new PreparedStatementExecutionTask(preparedStatement, resultSetReceiver);
+            // Task does not wait for any future since it is always chained asynchronously
+            CompletableFuture.runAsync(task::call, executorService);
+            return resultSetReceiver.completionFuture();
         }
         catch (Exception e)
         {
-            span.setStatus(StatusCode.ERROR, "Failed to execute");
+            span.setStatus(StatusCode.ERROR, FAILED_TO_EXECUTE);
             span.recordException(e);
             throw PostgresServerException.wrapException(e);
         }
@@ -393,7 +345,7 @@ public class Session implements AutoCloseable
     }
 
 
-    public CompletableFuture<?> executeSimple(String query, ResultSetReceiver resultSetReceiver)
+    CompletableFuture<Void> executeSimple(String query, Supplier<ResultSetReceiver> resultSetReceiverProvider)
     {
 
         if (LOGGER.isDebugEnabled())
@@ -402,21 +354,13 @@ public class Session implements AutoCloseable
         }
         Tracer tracer = OpenTelemetryUtil.getTracer();
         Span span = tracer.spanBuilder("Session Execute Simple").startSpan();
-        try (Scope scope = span.makeCurrent())
+        try (Scope ignored1 = span.makeCurrent())
         {
             PostgresStatement statement = getSessionHandler(query).createStatement();
             span.addEvent("submit StatementExecutionTask");
+            ResultSetReceiver resultSetReceiver = resultSetReceiverProvider.get();
             Context.taskWrapping(executorService).submit(new StatementExecutionTask(statement, query, resultSetReceiver));
-            if (activeExecution == null)
-            {
-                activeExecution = resultSetReceiver.completionFuture();
-            }
-            else
-            {
-                activeExecution = activeExecution
-                        .thenCompose(ignored -> resultSetReceiver.completionFuture());
-            }
-            return activeExecution;
+            return resultSetReceiver.completionFuture();
         }
         catch (Exception e)
         {
@@ -529,8 +473,7 @@ public class Session implements AutoCloseable
     {
         private final PostgresStatement statement;
         private final ResultSetReceiver resultSetReceiver;
-
-        private String query;
+        private final String query;
 
         public StatementExecutionTask(PostgresStatement statement, String query, ResultSetReceiver resultSetReceiver)
         {
@@ -540,7 +483,7 @@ public class Session implements AutoCloseable
         }
 
         @Override
-        public Boolean call() throws Exception
+        public Boolean call()
         {
             OpenTelemetryUtil.TOTAL_EXECUTE.add(1);
             OpenTelemetryUtil.ACTIVE_EXECUTE.add(1);
@@ -548,7 +491,7 @@ public class Session implements AutoCloseable
 
             Tracer tracer = OpenTelemetryUtil.getTracer();
             Span span = tracer.spanBuilder("Statement ExecutionTask Execute").startSpan();
-            try (Scope scope = span.makeCurrent())
+            try (Scope ignored = span.makeCurrent())
             {
                 boolean results = statement.execute(query);
                 span.addEvent("receivedResults");
@@ -559,7 +502,7 @@ public class Session implements AutoCloseable
                 else
                 {
                     PostgresResultSet rs = statement.getResultSet();
-                    resultSetReceiver.sendResultSet(rs);
+                    resultSetReceiver.sendResultSet(rs, 0);
                     resultSetReceiver.allFinished();
                 }
                 OpenTelemetryUtil.TOTAL_SUCCESS_EXECUTE.add(1);
@@ -567,7 +510,7 @@ public class Session implements AutoCloseable
             }
             catch (Exception e)
             {
-                span.setStatus(StatusCode.ERROR, "Failed to execute");
+                span.setStatus(StatusCode.ERROR, FAILED_TO_EXECUTE);
                 span.recordException(e);
                 resultSetReceiver.fail(e);
                 OpenTelemetryUtil.TOTAL_FAILURE_EXECUTE.add(1);
@@ -593,7 +536,7 @@ public class Session implements AutoCloseable
         }
 
         @Override
-        public Boolean call() throws Exception
+        public Boolean call()
         {
             OpenTelemetryUtil.TOTAL_EXECUTE.add(1);
             OpenTelemetryUtil.ACTIVE_EXECUTE.add(1);
@@ -601,9 +544,13 @@ public class Session implements AutoCloseable
 
             Tracer tracer = OpenTelemetryUtil.getTracer();
             Span span = tracer.spanBuilder("PreparedStatement ExecutionTask Execute").startSpan();
-            try (Scope scope = span.makeCurrent())
+            try (Scope ignored = span.makeCurrent())
             {
-                boolean results = preparedStatement.execute();
+                boolean results = true;
+                if (!preparedStatement.isExecuted())
+                {
+                    results = preparedStatement.execute();
+                }
                 span.addEvent("receivedResults");
                 if (!results)
                 {
@@ -612,14 +559,22 @@ public class Session implements AutoCloseable
                 else
                 {
                     PostgresResultSet rs = preparedStatement.getResultSet();
-                    resultSetReceiver.sendResultSet(rs);
-                    resultSetReceiver.allFinished();
+                    int maxRows = preparedStatement.getMaxRows();
+                    resultSetReceiver.sendResultSet(rs, maxRows);
+                    if (maxRows == 0)
+                    {
+                        resultSetReceiver.allFinished();
+                    }
+                    else
+                    {
+                        resultSetReceiver.batchFinished();
+                    }
                 }
                 OpenTelemetryUtil.TOTAL_SUCCESS_EXECUTE.add(1);
             }
             catch (Exception e)
             {
-                span.setStatus(StatusCode.ERROR, "Failed to execute");
+                span.setStatus(StatusCode.ERROR, FAILED_TO_EXECUTE);
                 span.recordException(e);
                 resultSetReceiver.fail(e);
                 OpenTelemetryUtil.TOTAL_FAILURE_EXECUTE.add(1);
